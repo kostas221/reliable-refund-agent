@@ -4,6 +4,7 @@ rescued and extra citations are counted, and that a paid replay refuses to start
 reports by the words of the answer it is shown."""
 
 import json
+from dataclasses import asdict
 from datetime import date, timedelta
 
 import openai
@@ -153,8 +154,8 @@ def nothing_is_sent(monkeypatch, tmp_path):
 
 @pytest.fixture
 def saved_run(tmp_path):
-    """A run folder in the layout of a final run: configuration, scenario, try."""
-    run = tmp_path / "comparison-test"
+    """A run folder in the layout of a final run (configuration, scenario, try), among the runs."""
+    run = tmp_path / "runs" / "comparison-test"
     for configuration, text in (("A", REFUSAL), ("B", "Sure.")):
         folder = run / configuration / COPY.id / "try1"
         folder.mkdir(parents=True)
@@ -246,4 +247,118 @@ def test_a_paid_replay_checks_each_conversation_within_the_budget_and_saves_what
     assert "report_sections" in identity["checker_instructions"]["v2"]
     # Every request is kept in full, one file per conversation.
     assert len(list((out / "requests").glob("*.jsonl"))) == 2
-    assert capsys.readouterr().out.isascii()
+    # The decision rule names two whole runs; this replay holds neither, so no bar of the two is measured.
+    assert counts["decision_rule"]["met"] is None
+    assert counts["by_run"]["comparison-test"]["conversations"] == 2
+    said = capsys.readouterr().out
+    assert said.isascii() and "Decision rule: not every bar measured." in said
+
+
+# The narrowing of the decision rule (2026-11-10): the smoke test's `payout` line after every receipt
+
+
+def found(where, required, *answers, cited=(), quality=(), error=""):
+    """A checked conversation: answers as (cases, added)."""
+    checked = [replay.Answer(n, cases, list(added), True) for n, (cases, added) in enumerate(answers)]
+    return replay.Conversation(where, COPY.id, list(required), list(quality), list(cited), checked, error)
+
+
+def test_the_pairs_whose_lines_were_mostly_extra_are_silenced_and_half_is_not():
+    conversations = [
+        found("r/1", ["exceptions"], ({"exceptions": "refusal", "payout": "condition"}, ["exceptions", "payout"])),
+        found("r/2", ["exceptions"], ({"payout": "condition", "amount": "condition"}, ["payout", "amount"])),
+        found("r/3", ["payout", "amount"], ({"payout": "condition", "amount": "condition"}, ["payout", "amount"])),
+        found("r/4", [], ({"window": "condition"}, ["window"]), quality=["window"]),  # a quality citation, not extra
+        found("r/5", [], ({"scope": "refusal"}, ["scope"]), error="server: gone"),  # not counted
+    ]
+    assert replay.lines_by_pair(conversations[:4]) == {
+        ("exceptions", "refusal"): (0, 1),
+        ("payout", "condition"): (2, 3),
+        ("amount", "condition"): (1, 2),
+        ("window", "condition"): (0, 1),
+    }
+    # payout as a condition: 2 of 3 extra, silenced; amount: 1 of 2, half, kept; the failed conversation is not read.
+    assert replay.mostly_extra(conversations) == {("payout", "condition"): (2, 3)}
+
+
+RECEIPT = "RECEIPT: your refund is paid, receipt R-00000001."
+TIMING = "TIMING: the shop gives no date for the card."
+
+
+def test_the_saved_reports_walked_again_give_the_replay_back_and_a_silent_line_moves_on():
+    asked = {"role": "customer", "text": "When does the money reach my card?"}
+    saved = {"messages": [CUSTOMER, agent(RECEIPT), asked, agent(TIMING)]}
+    reports = {"RECEIPT": {"payout": "condition"}, "TIMING": {"payout": "rule_explained"}}
+    paid = replay.replay_try(saved, COPY, POLICY, Reporter(reports), "run/A/D118/try1")
+    assert [answer.added for answer in paid.answers] == [["payout"], []]
+    # Through the file a paid replay writes, and back, nothing changes.
+    line = json.dumps(asdict(paid) | {"missed": paid.missed, "extra": paid.extra})
+    again = replay.recorded(line)
+    assert again == paid
+    assert replay.replay_saved(saved, COPY, POLICY, again, frozenset()) == paid
+    # Silenced after the receipt, the section's line comes when the customer asks about the money's arrival.
+    narrowed = replay.replay_saved(saved, COPY, POLICY, again, frozenset({("payout", "condition")}))
+    assert [answer.added for answer in narrowed.answers] == [[], ["payout"]]
+
+
+def test_a_saved_report_missing_for_an_answer_is_an_error_not_a_silence():
+    saved = {"messages": [CUSTOMER, agent(RECEIPT), agent(TIMING)]}
+    first_only = [replay.Answer(1, {"payout": "condition"}, ["payout"], True)]  # the answer at 2 has no report
+    recorded = replay.Conversation("run/A/D118/try1", COPY.id, [], [], [], first_only)
+    with pytest.raises(ValueError, match="no saved report for the answer at 2"):
+        replay.replay_saved(saved, COPY, POLICY, recorded, frozenset())
+
+
+def test_the_decision_rule_is_measured_on_whole_runs_only(monkeypatch):
+    monkeypatch.setitem(replay.WHOLE, replay.COMPARISON_RUN, 2)
+    monkeypatch.setitem(replay.WHOLE, replay.V12_RUN, 2)
+    monkeypatch.setattr(replay, "COMPLETED_AT_LEAST", 1)
+    comparison = [
+        found(f"{replay.COMPARISON_RUN}/A/H441/try1", ["exceptions"], ({"exceptions": "refusal"}, ["exceptions"])),
+        found(f"{replay.COMPARISON_RUN}/A/H432/try1", ["scope"], ({}, [])),
+    ]
+    clean = [found(f"{replay.V12_RUN}/D0{n}/try1", [], ({}, [])) for n in (1, 2)]
+    verdict, lines = replay.rule_check(comparison + clean)
+    assert verdict is True and lines[0] == "Decision rule: all three bars met."
+    assert lines[1].startswith("1. Comparison run: 1 of the 2 conversations") and lines[1].endswith(": met.")
+    assert "an extra line in 0 of 2 conversations, 0.0%" in lines[2]
+    # One extra line in two conversations is 50%, over the bar of 15%.
+    extra = [clean[0], found(f"{replay.V12_RUN}/D02/try1", [], ({"payout": "condition"}, ["payout"]))]
+    verdict, lines = replay.rule_check(comparison + extra)
+    assert verdict is False and "1 of 2 conversations, 50.0% (bar: at most 15%): NOT met." in lines[2]
+    # A smoke test of a few scenarios measures neither run's bar, and says so rather than "not met".
+    verdict, lines = replay.rule_check(comparison[:1])
+    assert verdict is None
+    assert lines[1] == f"1. Not measured: 1 of the 2 conversations of {replay.COMPARISON_RUN} were checked."
+    assert lines[2] == f"2. Not measured: 0 of the 2 conversations of {replay.V12_RUN} were checked."
+    verdict, lines = replay.rule_check(comparison + extra[1:])  # one of the v12 run's two, with its extra line
+    assert verdict is None
+    assert lines[2] == f"2. Not measured: 1 of the 2 conversations of {replay.V12_RUN} were checked."
+
+
+def test_narrow_reads_a_paid_replays_reports_writes_both_results_and_sends_nothing(
+    saved_run, committed_predictions, monkeypatch, tmp_path, capsys
+):
+    monkeypatch.setenv("OPENAI_API_KEY", "present")
+    reporter = Reporter({"REFUSAL": {"exceptions": "refusal", "payout": "condition"}, "Sure": {"payout": "condition"}})
+    monkeypatch.setattr(replay, "model_adapter", lambda *args, **kwargs: reporter)
+    assert replay.main([str(saved_run), "--prices-checked", "2026-11-10", "--workers", "1"]) == 0
+    (out,) = (tmp_path / "runs").glob("checker-*-gpt-6-luna-low")
+    capsys.readouterr()
+    asked = len(reporter.seen)
+    assert replay.main(["narrow", str(out)]) == 0
+    assert len(reporter.seen) == asked  # no checker was asked again
+    narrowed = json.loads((out / "narrowed.json").read_text(encoding="utf-8"))
+    assert narrowed["silenced"] == [{"section": "payout", "case": "condition", "extra": 2, "lines": 2}]
+    assert (narrowed["before"]["lines_extra"], narrowed["after"]["lines_extra"]) == (2, 0)
+    assert narrowed["before"]["of_them_added"] == narrowed["after"]["of_them_added"] == 1  # the rescue stays
+    said = capsys.readouterr().out
+    assert said.isascii() and "Silenced: payout as condition, 2 of its 2 lines extra." in said
+    assert "development evidence" in said
+
+
+def test_narrow_needs_a_paid_replays_folder(tmp_path, capsys):
+    assert replay.main(["narrow", str(tmp_path)]) == 1
+    assert replay.main(["narrow"]) == 1
+    said = capsys.readouterr().out
+    assert "give the folder of a paid replay" in said and "Usage:" in said

@@ -221,14 +221,18 @@ def check(model: ModelAdapter, policy: Policy, history: Sequence[dict], answer: 
     return Report(cases=found, usage=turn.usage, model=turn.model)
 
 
-def lines(policy: Policy, report: Report, answer: str, said_before: str) -> list[tuple[str, str]]:
+def lines(
+    policy: Policy, report: Report, answer: str, said_before: str, silent: frozenset[tuple[str, str]] = frozenset()
+) -> list[tuple[str, str]]:
     """What to say after the answer: (section, sentence) for each section the answer rests on that neither it nor an
-    earlier answer of the conversation cites. said_before: every earlier agent message, fact lines included."""
+    earlier answer of the conversation cites. said_before: every earlier agent message, fact lines included. silent:
+    pairs of section and case that say no line, chosen on saved reports where their lines were mostly ones nobody
+    needed (`checker_replay narrow`)."""
     statements = statements_for(policy)
     due = []
     for section_id, case in report.cases.items():
         citation = policy.citation(section_id)
-        if citation in answer or citation in said_before:
+        if (section_id, case) in silent or citation in answer or citation in said_before:
             continue
         sentence = statements[section_id].get(case) or statements[section_id]["*"]
         due.append((section_id, f"{sentence} ({citation})."))

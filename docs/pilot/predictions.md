@@ -1598,3 +1598,29 @@ strict tool with the 12 sections required).
   checker's three readings were written from its failures, so a gain there is development evidence. Whether the
   check generalizes is decided by a run with it wired in on the development scenarios, and then by a new unseen
   set.
+
+### Added after the smoke test, before the full run (2026-11-10)
+
+The predictions above stand as written. The owner ran a smoke test first: Sol's six tries of H432 and H441
+(`runs/checker-20261110T160623Z-gpt-6-luna-low`, $0.0019, 15 answers).
+
+- **What it showed.** No unusable report. All 5 missing required citations were added (`scope` 2, `exceptions` 3),
+  completing all 5 conversations, with no line where the agent had cited the section itself (H432 try 3). And an
+  extra line in all 6: `payout` as a condition, every time after the receipt. That is the statement "a refund is
+  complete only when it has a receipt, which records it in the shop's test ledger; the shop gives no date for the
+  money to appear on a card": the unasked test-ledger line that made customers doubt their refund in v1.1's step 2
+  (D01, D11; "v1.1 step 2" in `docs/pilot/results.md`).
+- **What follows for the full run.** 230 of the v12 run's 384 conversations (60%) and 150 of the comparison run's 234
+  end with a paid refund. If the line follows most receipts, predictions 4 and 5 are wrong, and bar 2 is not met
+  before narrowing. Prediction 6 is likely wrong too, below its range: at the smoke test's rate the 1,414 answers
+  cost about $0.18.
+- **The narrowing, written as code before the full run** (`python -m refund_agent.evaluation.checker_replay narrow
+  RUN`). It sends nothing: on the saved reports, every pair of section and case with more than half of its lines
+  extra says no line; the same reports are walked again once, and both results are written (`narrowed.json`). On the
+  smoke test it silences `payout` as a condition only (6 of 6 lines extra): extra lines 6 to 0, the 5 added
+  citations kept. A silenced pair still speaks in its other cases, so `payout` is still said when the customer asks
+  when the money arrives (case "rule_explained", required in D14).
+- **How it is decided.** Both results are reported with the three bars, which the command now prints for whole
+  runs only (a smoke test is "not measured"). The check is wired in with its silenced pairs only if the narrowed
+  result meets all three bars; that result was chosen on the reports it is measured on, so it is development
+  evidence until a run with the check wired in and a new unseen set measure it.

@@ -144,3 +144,12 @@ def test_every_section_has_a_statement_with_the_policys_own_numbers():
 def test_a_policy_without_a_statement_for_every_section_is_refused():
     with pytest.raises(ValueError, match="no statement for the sections"):
         checker.statements_for(load_policy_version("v1"))
+
+
+def test_a_silent_pair_says_no_line_and_the_same_sections_other_cases_still_do():
+    # The smoke test of 2026-11-10: `payout` as a condition after every receipt, the unasked test-ledger line.
+    silent = frozenset({("payout", "condition")})
+    after_receipt, _ = checked(Call(checker.REPORT_TOOL, report(payout="condition", exceptions="refusal")))
+    assert [s for s, _ in checker.lines(POLICY, after_receipt, ANSWER, "", silent)] == ["exceptions"]
+    asked_when, _ = checked(Call(checker.REPORT_TOOL, report(payout="rule_explained")))
+    assert [s for s, _ in checker.lines(POLICY, asked_when, ANSWER, "", silent)] == ["payout"]

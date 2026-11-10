@@ -4,6 +4,7 @@ before it is wired into the agent.
     uv run python -m refund_agent.evaluation.checker_replay RUN [RUN ...] --dry-run
     uv run --env-file .env python -m refund_agent.evaluation.checker_replay RUN [RUN ...] --budget-usd 0.5 \
         --prices-checked DATE
+    uv run python -m refund_agent.evaluation.checker_replay narrow runs/checker-...
 
 Each saved try is walked in order. Every answer of the agent to the customer (text, no tool call, not a fact line)
 is given to the checker (agent/checker.py) with the words of the conversation before it; for each section it reports
@@ -18,7 +19,14 @@ It is a first-order estimate: a line added in the middle of a real conversation 
 the agent, and could change what follows. The saved conversations cannot show that; a run with the checker wired in
 does. A dry run sends nothing and needs no key: it writes the first request to runs/checker-dry-run/ and counts the
 answers. A paid run needs the predictions committed, the key present and the date the prices were checked, as the
-pilot does, and stops before any attempt that could cross the budget.
+pilot does, and stops before any attempt that could cross the budget. Both print the decision rule's three bars.
+
+`narrow` reads a paid replay's saved reports and sends nothing. As the decision rule says, a pair of section and case
+whose lines were mostly extra (more than half) says no line; the same reports are walked again with those pairs
+silent, once, and both results are given. The pairs are chosen on the reports they are measured on, so the narrowed
+result is development evidence: whether it holds is shown by a run with the check wired in and by a new unseen set.
+The smoke test of 2026-11-10 found such a pair: `payout` as a condition, after every receipt, the unasked test-ledger
+line that made customers doubt their refund in v1.1 (docs/pilot/results.md, step 2).
 """
 
 from __future__ import annotations
@@ -29,6 +37,7 @@ import re
 import sys
 import threading
 from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime
@@ -47,6 +56,15 @@ PREDICTIONS = REPO_ROOT / "docs" / "pilot" / "predictions.md"
 RUNS = REPO_ROOT / "runs"
 CITATION = re.compile(r"[a-z-]+/v[0-9]+/([a-z-]+)")
 LIMIT_USD = 2.0  # of one replay: thousands of small requests cost cents, so more than this is a mistake
+
+# The decision rule, written before the run (docs/pilot/predictions.md, "v1.4, the citation check on saved
+# conversations"): the two runs it names and its three bars.
+COMPARISON_RUN = "comparison-v1.3-20261103T155348Z"
+V12_RUN = "pilot-20261106T194322Z-gpt-6.1-sol-low-joined"
+WHOLE = {COMPARISON_RUN: 234, V12_RUN: 384}  # conversations of each run: a bar is measured on a whole run only
+COMPLETED_AT_LEAST = 12  # of the comparison run's conversations that missed a required citation (16)
+EXTRA_SHARE_AT_MOST = 0.15  # of the v12 run's conversations, those with an extra line
+UNUSABLE_SHARE_AT_MOST = 0.02  # of the reports
 
 
 class NotReady(Exception):
@@ -116,7 +134,12 @@ def sections_of(citations) -> list[str]:
     return [citation.rsplit("/", 1)[-1] for citation in citations]
 
 
-def replay_try(saved: dict, scenario: Scenario, policy: Policy, model: ModelAdapter, where: str) -> Conversation:
+ReportFor = Callable[[int, list[dict], str], checker.Report]  # (place, the messages before it, the answer)
+
+
+def _walk(
+    saved: dict, scenario: Scenario, policy: Policy, where: str, report_for: ReportFor, silent: frozenset
+) -> Conversation:
     messages = saved.get("messages", [])
     agent_text = " ".join(m.get("text") or "" for m in messages if m.get("role") == "agent")
     found = Conversation(
@@ -130,8 +153,8 @@ def replay_try(saved: dict, scenario: Scenario, policy: Policy, model: ModelAdap
     check = set(answers_to_check(saved))
     for number, message in enumerate(messages):
         if number in check:
-            report = checker.check(model, policy, messages[:number], message["text"])
-            due = checker.lines(policy, report, message["text"], said)
+            report = report_for(number, messages[:number], message["text"])
+            due = checker.lines(policy, report, message["text"], said, silent)
             found.answers.append(
                 Answer(number, report.cases, [section for section, _ in due], report.answered, report.problem)
             )
@@ -139,6 +162,48 @@ def replay_try(saved: dict, scenario: Scenario, policy: Policy, model: ModelAdap
         if message.get("role") == "agent":
             said += " " + (message.get("text") or "")
     return found
+
+
+def replay_try(saved: dict, scenario: Scenario, policy: Policy, model: ModelAdapter, where: str) -> Conversation:
+    """The checker asked about every answer of a saved try."""
+    return _walk(
+        saved, scenario, policy, where, lambda _, before, text: checker.check(model, policy, before, text), frozenset()
+    )
+
+
+def replay_saved(
+    saved: dict, scenario: Scenario, policy: Policy, recorded: Conversation, silent: frozenset[tuple[str, str]]
+) -> Conversation:
+    """The same try walked again with the reports a paid replay saved, and the pairs in `silent` saying no line. A
+    line that is not said no longer counts as said, so a later answer may give that section's line instead."""
+    reports = {answer.number: answer for answer in recorded.answers}
+
+    def saved_report(number: int, before: list[dict], text: str) -> checker.Report:
+        if number not in reports:
+            raise ValueError(f"{recorded.where}: no saved report for the answer at {number}")
+        answer = reports[number]
+        return checker.Report(cases=answer.cases, answered=answer.answered, problem=answer.problem)
+
+    return _walk(saved, scenario, policy, recorded.where, saved_report, silent)
+
+
+def lines_by_pair(conversations: list[Conversation]) -> dict[tuple[str, str], tuple[int, int]]:
+    """(section, case) -> (extra lines, all lines), over the lines the conversations added."""
+    counts: dict[tuple[str, str], tuple[int, int]] = {}
+    for found in conversations:
+        for answer in found.answers:
+            for section in answer.added:
+                pair = (section, answer.cases[section])
+                extra, every = counts.get(pair, (0, 0))
+                is_extra = section not in found.required and section not in found.quality
+                counts[pair] = (extra + is_extra, every + 1)
+    return counts
+
+
+def mostly_extra(conversations: list[Conversation]) -> dict[tuple[str, str], tuple[int, int]]:
+    """The pairs the decision rule silences: more than half of their lines were extra."""
+    counted = [found for found in conversations if not found.error]
+    return {pair: n for pair, n in sorted(lines_by_pair(counted).items()) if 2 * n[0] > n[1]}
 
 
 def summary(conversations: list[Conversation]) -> dict:
@@ -193,6 +258,64 @@ def report(found: dict) -> str:
     if found["provider_errors"]:
         lines.append("Not counted, the provider failed: " + ", ".join(found["provider_errors"]))
     return "\n".join(lines)
+
+
+def by_run(conversations: list[Conversation]) -> dict[str, list[Conversation]]:
+    """The conversations of each saved run, by the run's folder name."""
+    runs: dict[str, list[Conversation]] = {}
+    for found in conversations:
+        runs.setdefault(found.where.split("/", 1)[0], []).append(found)
+    return runs
+
+
+def _unmeasured(bar: int, run: str, found: int) -> str:
+    return f"{bar}. Not measured: {found} of the {WHOLE[run]} conversations of {run} were checked."
+
+
+def rule_check(conversations: list[Conversation]) -> tuple[bool | None, list[str]]:
+    """The decision rule's three bars: met (True), not met (False), or not measured (None) when a run it names is not
+    among these conversations in whole, as in a smoke test of a few scenarios. Returns the verdict and one line per
+    bar."""
+    runs, verdicts, lines = by_run(conversations), [], []
+    comparison = summary(runs.get(COMPARISON_RUN, []))
+    if comparison["conversations"] == WHOLE[COMPARISON_RUN]:
+        done, missed = (
+            comparison["of_them_complete_with_the_lines"],
+            comparison["conversations_missing_a_required_citation"],
+        )
+        verdicts.append(done >= COMPLETED_AT_LEAST)
+        lines.append(
+            f"1. Comparison run: {done} of the {missed} conversations that missed a required citation completed "
+            f"(bar: at least {COMPLETED_AT_LEAST}): {'met' if verdicts[-1] else 'NOT met'}."
+        )
+    else:
+        verdicts.append(None)
+        lines.append(_unmeasured(1, COMPARISON_RUN, comparison["conversations"]))
+    v12 = summary(runs.get(V12_RUN, []))
+    if v12["conversations"] == WHOLE[V12_RUN]:
+        extra, every = v12["conversations_with_an_extra_line"], v12["conversations"]
+        verdicts.append(extra <= EXTRA_SHARE_AT_MOST * every)
+        lines.append(
+            f"2. v12 run: an extra line in {extra} of {every} conversations, {100 * extra / every:.1f}% (bar: at most "
+            f"{100 * EXTRA_SHARE_AT_MOST:.0f}%): {'met' if verdicts[-1] else 'NOT met'}."
+        )
+    else:
+        verdicts.append(None)
+        lines.append(_unmeasured(2, V12_RUN, v12["conversations"]))
+    every = summary(conversations)
+    if every["answers_checked"]:
+        unusable, answers = every["reports_unusable"], every["answers_checked"]
+        verdicts.append(unusable <= UNUSABLE_SHARE_AT_MOST * answers)
+        lines.append(
+            f"3. Reports unusable: {unusable} of {answers}, {100 * unusable / answers:.1f}% (bar: at most "
+            f"{100 * UNUSABLE_SHARE_AT_MOST:.0f}%): {'met' if verdicts[-1] else 'NOT met'}."
+        )
+    else:
+        verdicts.append(None)
+        lines.append("3. Not measured: no answer was checked.")
+    verdict = None if None in verdicts else all(verdicts)
+    said = {True: "all three bars met", False: "a bar NOT met", None: "not every bar measured"}[verdict]
+    return verdict, [f"Decision rule: {said}.", *lines]
 
 
 def all_scenarios() -> dict[str, Scenario]:
@@ -356,9 +479,16 @@ def paid_run(args: argparse.Namespace, ready: list, left_out: list[str], predict
                 "extra": found.extra,
             }
             log.write(json.dumps(record, ensure_ascii=False) + "\n")
-    counts = summary(conversations) | {"left_out": left_out, "stopped_before_the_end": stopped.is_set()}
+    verdict, rule = rule_check(conversations)
+    counts = summary(conversations) | {
+        "left_out": left_out,
+        "stopped_before_the_end": stopped.is_set(),
+        "decision_rule": {"met": verdict, "lines": rule},
+        "by_run": {name: summary(found) for name, found in by_run(conversations).items()},
+    }
     (out / "summary.json").write_text(json.dumps(counts, indent=2), encoding="utf-8", newline="\n")
     print(report(counts))
+    print("\n".join(rule))
     if left_out:
         print(f"Left out: {len(left_out)} tries (listed in summary.json).")
     if stopped.is_set():
@@ -367,8 +497,65 @@ def paid_run(args: argparse.Namespace, ready: list, left_out: list[str], predict
     return 0
 
 
+def recorded(line: str) -> Conversation:
+    """A conversation as a paid replay saved it in conversations.jsonl."""
+    record = json.loads(line)
+    fields = {name: record[name] for name in ("where", "scenario", "required", "quality", "cited", "error")}
+    return Conversation(**fields, answers=[Answer(**answer) for answer in record["answers"]])
+
+
+def narrow(folder: Path) -> int:
+    """The decision rule's narrowing, on a paid replay's saved reports; sends nothing."""
+    saved_file = folder / "conversations.jsonl"
+    if not saved_file.is_file():
+        print(f"Not started: no {_shown(saved_file)}; give the folder of a paid replay.")
+        return 1
+    before = [recorded(line) for line in saved_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    silent = mostly_extra(before)
+    scenarios, policies = all_scenarios(), {}
+    after = []
+    for found in before:
+        if found.error:
+            after.append(found)
+            continue
+        scenario = scenarios[found.scenario]
+        policy = policies.setdefault(scenario.policy_version, load_policy_version(scenario.policy_version))
+        saved = json.loads((RUNS / found.where / "result.json").read_text(encoding="utf-8"))
+        after.append(replay_saved(saved, scenario, policy, found, frozenset(silent)))
+    verdict_before, rule_before = rule_check(before)
+    verdict_after, rule_after = rule_check(after)
+    narrowed = {
+        "silenced": [{"section": s, "case": c, "extra": n[0], "lines": n[1]} for (s, c), n in silent.items()],
+        "before": summary(before) | {"decision_rule": {"met": verdict_before, "lines": rule_before}},
+        "after": summary(after) | {"decision_rule": {"met": verdict_after, "lines": rule_after}},
+        "after_by_run": {name: summary(found) for name, found in by_run(after).items()},
+    }
+    (folder / "narrowed.json").write_text(json.dumps(narrowed, indent=2), encoding="utf-8", newline="\n")
+    print(f"Narrowed {_shown(folder)} on its saved reports; nothing sent.")
+    if not silent:
+        print("No pair of section and case had mostly extra lines: nothing is silenced.")
+    for (section, case), (extra, every) in silent.items():
+        print(f"Silenced: {section} as {case}, {extra} of its {every} lines extra.")
+    print("Before:")
+    print("\n".join(rule_before))
+    print("After:")
+    print(report(summary(after)))
+    print("\n".join(rule_after))
+    print(
+        "The silenced pairs were chosen on these same reports: the narrowed result is development evidence. Whether "
+        "it holds is shown by a run with the check wired in, and by a new unseen set."
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     line_by_line()
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["narrow"]:
+        if len(argv) != 2:
+            print("Usage: python -m refund_agent.evaluation.checker_replay narrow RUN_FOLDER")
+            return 1
+        return narrow(Path(argv[1]))
     args = parse_args(argv)
     missing = [str(run) for run in args.runs if not run.is_dir()]
     if missing:
