@@ -224,3 +224,62 @@ def test_the_citation_counts_reproduce_the_baselines_v11_is_measured_against():
     assert sol["citations_written"] == {"messages": 261, "citations": 584}  # 2.24 per message
     assert sol["unknown_citations"] == {} == comparison["B"]["diagnostics"]["unknown_citations"]
     assert (sol["unlisted_sections"]["exceptions"], sol["unlisted_sections"]["scope"]) == (0, 0)
+
+
+# Numbers not in the records (plan change log, 2026-11-10): an amount or a receipt number in the agent's answer that
+# no record it had seen holds. Measured before it was kept, so no check of numbers was built for the release.
+
+
+def test_amounts_are_read_in_both_styles_and_a_thousands_mark_as_written():
+    from refund_agent.evaluation.diagnostics import money_minor
+
+    assert [money_minor(n) for n in ("49,90", "49.90", "1.234,56", "1,234.56", "50", "8,990", "8.990")] == [
+        4990,
+        4990,
+        123456,
+        123456,
+        5000,
+        899000,  # Sonnet's "8,990 BRL" for R$ 89,90 (D10, 2026-11-03): read as written, so it is not in the records
+        899000,
+    ]
+    assert money_minor("49,9") is None
+
+
+def test_a_number_is_in_the_records_only_when_one_seen_before_the_answer_holds_it():
+    from refund_agent.evaluation.diagnostics import numbers_not_in_records
+
+    orders = tool(
+        "list_my_orders",
+        {"orders": [{"units": [{"paid_minor": 9100}, {"paid_minor": 9100}, {"paid_minor": 9100}]}]},
+    )
+    paid = tool("execute_refund", {"receipt": {"receipt_number": "R-00000001", "amount_minor": 18200}})
+    agent = lambda text, **marks: {"role": "agent", "text": text, **marks}  # noqa: E731
+    messages = [
+        {"role": "customer", "text": "I paid R$ 300 in all, I think."},
+        agent("Before any lookup: your refund is BRL 91.00."),  # stated before any record: not in the records
+        orders,
+        agent("Two napkins total R$ 182,00, one is BRL 91.00, the order BRL 273.00; you said R$ 300."),  # all held
+        agent("That is 104.90 BRL, or 8,990 BRL."),  # neither is held
+        agent("Or BRL 49,9."),  # a form no record can match is not held either
+        agent("Anything else I can help with?"),  # states no number: not counted
+        agent("Receipt R-00000001 is paid."),  # stated before the receipt exists
+        paid,
+        agent("Your receipt is R-00000001, BRL 182.00, and no other: not R-00000002."),
+        agent("Each napkin is R$ 1.000,00 (refund-policy/v2/amount).", fact_line=True),  # the backend's, not read
+        {"role": "agent", "text": "", "tool_calls": [{"call_id": "c", "name": "t", "arguments": "{}"}]},
+    ]
+    found = numbers_not_in_records(messages)
+    assert found == {"answers": 6, "unsupported": 6, "their answers": 5}
+
+
+def test_the_numbers_count_reproduces_what_was_measured_on_2026_11_10():
+    v12 = report.build(REPO_ROOT / "runs" / "pilot-20261106T194322Z-gpt-6.1-sol-low-joined")
+    assert v12["configurations"]["A"]["diagnostics"]["numbers_not_in_records"] == {
+        "answers": 620,
+        "unsupported": 0,
+        "their answers": 0,
+    }
+    sonnet = report.build(REPO_ROOT / "runs" / "pilot-20261103T122209Z-claude-sonnet-5-5-low-joined")
+    found = sonnet["configurations"]["A"]["diagnostics"]["numbers_not_in_records"]
+    assert (found["unsupported"], found["their answers"]) == (3, 3)  # D02's 104.90 in two answers, D10's 8,990
+    assert "| Amounts or receipt numbers the agent stated" in report.render(sonnet)

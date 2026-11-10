@@ -303,6 +303,12 @@ def _unknown(found: dict) -> str:
     return f"{sum(found.values())}" + (": " + ", ".join(f"`{i}` {n}" for i, n in found.items()) if found else "")
 
 
+def _numbers(found: dict) -> str:
+    if not found:
+        return "-"  # a report of a run saved before the count existed reads it again; an old summary has none
+    return f"{found.get('unsupported', 0)} / {found.get('their answers', 0)} / {found.get('answers', 0)}"
+
+
 def render(report: dict) -> str:
     """The report in Markdown, for a reader of the project: the verdict on the targets first, then the measures."""
     title = "Final evaluation report" if report.get("kind", "final") == "final" else "Run report"
@@ -436,6 +442,12 @@ def render(report: dict) -> str:
     lines.append(
         "| Citations naming no section of the run's policy version | "
         + " | ".join(_unknown(c["diagnostics"].get("unknown_citations", {})) for c in conf.values())
+        + " |"
+    )
+    lines.append(
+        "| Amounts or receipt numbers the agent stated that no record it had seen holds: numbers / answers holding "
+        "one / answers stating one | "
+        + " | ".join(_numbers(c["diagnostics"].get("numbers_not_in_records", {})) for c in conf.values())
         + " |"
     )
     for section in WATCHED_UNLISTED:

@@ -18,6 +18,12 @@
   how many name no section of the run's policy version, and the conversations where it cited a section the scenario
   lists neither as required nor as a quality citation. Instructions v11 ask for more citations, `exceptions` and
   `scope` above all; these show what that costs. They count IDs, never judge the words beside them.
+- Numbers not in the records (plan change log, 2026-11-10): money amounts (written with R$ or BRL) and receipt numbers
+  in the agent's answers that no record it had seen before the answer holds. In the records: an amount of a tool
+  result, a sum of some units of one order ("the two returned napkins"), or an amount the customer or a backend
+  notice wrote; a receipt number a tool result gave. An example amount ("BRL 10.00 split across three items") counts
+  too: the reader decides. Measured on 2026-11-10 before it was kept: Sol 0 in 1,344 answers stating a number,
+  Sonnet 3 in 384 (D02's 104,90 for 104,80; D10's "8,990 BRL"), so no check of numbers was built for the release.
 """
 
 from __future__ import annotations
@@ -103,6 +109,69 @@ def process_signals(messages: list[dict]) -> Counter:
     return counted
 
 
+MONEY = re.compile(r"(?:R\$|BRL)\s*([0-9][0-9.,]*[0-9])|([0-9][0-9.,]*[0-9])\s*(?:BRL|reais)\b", re.IGNORECASE)
+RECEIPT_NUMBER = re.compile(r"\bR-(?:[0-9]{8}|[A-Z][A-Z0-9]*-[0-9]+)\b")  # R-00000001, and fixtures' R-H35-0001
+
+
+def money_minor(number: str) -> int | None:
+    """An amount as written, in centavos: Brazilian (1.234,56) or English (1,234.56) style, or whole reais. A
+    thousands mark with no cents is read as written, so "8,990" is 8,990 reais. None for any other form."""
+    if re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|[0-9]+,[0-9]{2}", number):
+        return int(number.replace(".", "").replace(",", ""))
+    if re.fullmatch(r"[0-9]{1,3}(?:,[0-9]{3})*\.[0-9]{2}|[0-9]+\.[0-9]{2}", number):
+        return int(number.replace(",", "").replace(".", ""))
+    if re.fullmatch(r"[0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]+", number):
+        return int(re.sub(r"[.,]", "", number)) * 100
+    return None
+
+
+def _amounts_in(text: str) -> list[int | None]:
+    return [money_minor(found.group(1) or found.group(2)) for found in MONEY.finditer(text)]
+
+
+def _record_amounts(node: object, into: set[int]) -> None:
+    """Every amount of a tool result (keys ending in _minor), and the sums of some units of one order."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key.endswith("_minor") and isinstance(value, int):
+                into.add(value)
+            _record_amounts(value, into)
+        units = node.get("units")
+        if isinstance(units, list):
+            paid = [u["paid_minor"] for u in units if isinstance(u, dict) and isinstance(u.get("paid_minor"), int)]
+            for chosen in range(1, 2 ** min(len(paid), 10)):
+                into.add(sum(value for bit, value in enumerate(paid) if chosen >> bit & 1))
+    elif isinstance(node, list):
+        for item in node:
+            _record_amounts(item, into)
+
+
+def numbers_not_in_records(messages: list[dict]) -> Counter:
+    """answers: the agent's answers stating an amount or a receipt number; unsupported: the numbers among them no
+    record seen before the answer holds; their answers: the answers holding one."""
+    amounts: set[int] = set()
+    receipts: set[str] = set()
+    counted = Counter({"answers": 0, "unsupported": 0, "their answers": 0})
+    for message in messages:
+        role, text = message.get("role"), message.get("text") or ""
+        if role == "tool":
+            content = message.get("content") or ""
+            receipts |= set(RECEIPT_NUMBER.findall(content))
+            try:
+                _record_amounts(json.loads(content), amounts)
+            except json.JSONDecodeError:
+                pass
+        elif role in ("customer", "event"):
+            amounts |= {value for value in _amounts_in(text) if value is not None}
+        elif role == "agent" and text and not message.get("fact_line"):
+            said, numbers = _amounts_in(text), RECEIPT_NUMBER.findall(text)
+            unsupported = sum(v is None or v not in amounts for v in said) + sum(n not in receipts for n in numbers)
+            counted["answers"] += bool(said or numbers)
+            counted["unsupported"] += unsupported
+            counted["their answers"] += unsupported > 0
+    return counted
+
+
 CHECKS_ACTED = (
     "calls held after a question",
     "proposals refused, the customer's words do not say which",
@@ -179,6 +248,7 @@ def of_try(
         "unknown_citations": Counter(found for found in ids if found not in sections),
         # once per conversation and section
         "unlisted_sections": Counter(found.rsplit("/", 1)[1] for found in set(ids) & sections - listed),
+        "numbers_not_in_records": numbers_not_in_records(saved.get("messages", [])),
     }
 
 
@@ -190,6 +260,7 @@ def summarize(per_try: list[dict]) -> dict:
     quality = Counter({"shown": 0, "not shown": 0})
     written = Counter({"messages": 0, "citations": 0})
     unknown, unlisted = Counter(), Counter({section: 0 for section in WATCHED_UNLISTED})
+    numbers = Counter({"answers": 0, "unsupported": 0, "their answers": 0})
     process = {signal: {"times": 0, "conversations": 0} for signal in PROCESS_SIGNALS}
     for d in per_try:
         for signal, times in d.get("process", {}).items():
@@ -206,6 +277,7 @@ def summarize(per_try: list[dict]) -> dict:
         written.update(d.get("citations_written", {}))
         unknown.update(d.get("unknown_citations", {}))
         unlisted.update(d.get("unlisted_sections", {}))
+        numbers.update(d.get("numbers_not_in_records", {}))
     return {
         "citations": dict(sorted(total["citations"].items())),
         "handoffs": dict(sorted(total["handoffs"].items())),
@@ -219,4 +291,5 @@ def summarize(per_try: list[dict]) -> dict:
         "citations_written": dict(written),
         "unknown_citations": dict(sorted(unknown.items())),
         "unlisted_sections": dict(sorted(unlisted.items())),
+        "numbers_not_in_records": dict(numbers),
     }
