@@ -1529,3 +1529,72 @@ Before the run:
 - **What it cannot show.** D90 to D128 are the cases v11 and v12 were written from: a gain there is not
   generalization. The held-out result stays v10's (Sol 109 of 117, pass^3 35 of 39) and is stated with its version;
   v12's results are development evidence.
+
+## v1.4, the citation check on saved conversations (written on 2026-11-10, before the run)
+
+For the owner, who runs the paid command and decides whether the check goes into the agent. No agent runs here: the
+check reads conversations already saved.
+
+### The question
+
+Would a second reading of each answer, section by section, have added the citations the agent missed, without
+adding many lines nobody needed?
+
+- **Why this design.** A free probe on `runs/comparison-v1.3-20261103T155348Z` (2026-11-10) showed that in all 16
+  failed conversations the agent had cited other sections: it said the right thing under another rule's section. A
+  check that an answer carries "some section" would have caught none. What was missing is a question asked of every
+  answer for every section.
+- **What is measured.** The citation check (`refund_agent/agent/checker.py`): a small model reads the words of the
+  conversation and one answer, and reports for each of the 12 sections whether the answer rests on it and in which
+  case of the citation rule. For a section no agent message has cited yet, the backend would say that section's
+  statement with its citation. The agent, its instructions (v12) and its tools are unchanged, and nothing is wired
+  into the conversation yet.
+- **Checker:** `gpt-6-luna`, reasoning `low`.
+
+### What it reads
+
+| Run | Conversations | Answers to check | What it shows |
+|---|---:|---:|---|
+| `runs/comparison-v1.3-20261103T155348Z` (Sol and Sonnet, instructions v10) | 234 | 541 | The 17 required citations missing in the 16 failed conversations: `exceptions` 10, `scope` 5, `window` and `return` in H464 |
+| `runs/pilot-20261106T194322Z-gpt-6.1-sol-low-joined` (Sol, instructions v12) | 384 | 873 | Lines nobody needed, under the release's instructions; no required citation is missing among its valid tries |
+
+Command: `uv run --env-file .env python -m refund_agent.evaluation.checker_replay
+runs/comparison-v1.3-20261103T155348Z runs/pilot-20261106T194322Z-gpt-6.1-sol-low-joined --budget-usd 1.5
+--prices-checked DATE`.
+
+Free checks before it: 29 tests pass (what the checker is asked, how a report is read, the counts, the start
+guards); the dry run wrote the first request, read in full (1,631 words of instructions with the whole policy, one
+strict tool with the 12 sections required).
+
+### Predictions
+
+1. The checker gives a usable report for at least 98% of the 1,414 answers (at most 28 unusable). Nothing forces the
+   tool call, so some answers may come as text; each counts as "no section".
+2. Of the 17 missing required citations of the comparison run, the lines add at least 13: at least 8 of the 10
+   `exceptions` and 4 of the 5 `scope`. At least 12 of the 16 failed conversations are complete with the lines.
+3. H464 (Sonnet, two refusals restated after the handoff): uncertain. One of its two sections is added at least.
+4. An extra line (a section the scenario lists neither as required nor as a quality citation) appears in 8% to 25%
+   of the 618 conversations. Most extras are `approval`, `payout` or `payment` in the case "condition", where the
+   agent told the customer the next step or where the money goes without the section.
+5. On the v12 run alone, an extra line appears in at most 25% of the 384 conversations; whether it is under the bar
+   of 15% is the open question of this run.
+6. The run costs $0.30 to $0.90, under the cap of $1.50, in 10 to 30 minutes.
+
+### How it is read
+
+- **Reading.** Claude reads every line for a required section (is the statement the one the customer needed?) and a
+  sample of 40 extra lines, by section and case. The owner reads what Claude notes.
+- **Decision rule, written now.** The check is wired into the agent only if all three hold: the lines complete at
+  least 12 of the 16 failed conversations of the comparison run; on the v12 run an extra line appears in at most 15%
+  of the conversations (58 of 384); at most 2% of the reports are unusable.
+- **If the citations are added but the extra lines pass the bar,** the check is narrowed by section and case on the
+  same saved reports, which costs nothing: a pair of section and case whose lines are mostly extra says no line.
+  Both results are reported, and a narrowed set is development fitting, stated as such.
+- **If fewer than 12 conversations are completed,** the check as designed is not the fix. The misses are read; at
+  most one revision of the checker's instructions and one more replay follow, on the owner's decision; otherwise
+  the approach is dropped and reported.
+- **What it cannot show.** A line added in the middle of a real conversation is read by the customer and the agent
+  and could change what follows; saved conversations cannot show that. The comparison set is spent, and the
+  checker's three readings were written from its failures, so a gain there is development evidence. Whether the
+  check generalizes is decided by a run with it wired in on the development scenarios, and then by a new unseen
+  set.

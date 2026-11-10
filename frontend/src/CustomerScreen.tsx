@@ -1,11 +1,12 @@
 // The customer's screen (plan section 8, product contract section 2): the orders with their earlier requests, the
 // chat with the agent, and the proposal cards with the confirm button. Everything shown is read from the backend
 // and read again every few seconds, so a refresh, a server restart or a lost answer shows what is stored. The open
-// conversation is kept in the page address, so a refresh reopens it.
+// conversation is kept in the page address, so a refresh reopens it; an address whose conversation the backend does
+// not have (an old address after a new database) is let go of, and the screen says so.
 
-import { type FormEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { type FormEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiError, api, describe } from "./api";
+import { ApiError, api, describe, isGone } from "./api";
 import { ChatText, usePolicyTitles } from "./ChatText";
 import { usePolling } from "./polling";
 import { ProposalCardView } from "./ProposalCard";
@@ -52,6 +53,8 @@ export function CustomerScreen() {
     window.history.replaceState(null, "", address);
   }, [conversationId]);
 
+  const startOver = useCallback(() => setConversationId(null), []);
+
   function ask(text: string) {
     setDraft(text);
     draftBox.current?.focus();
@@ -67,7 +70,7 @@ export function CustomerScreen() {
         <Chat
           conversationId={conversationId}
           onOpened={setConversationId}
-          onStartOver={() => setConversationId(null)}
+          onStartOver={startOver}
           draft={draft}
           setDraft={setDraft}
           draftBox={draftBox}
@@ -173,13 +176,30 @@ function Chat({ conversationId, onOpened, onStartOver, draft, setDraft, draftBox
   const [notice, setNotice] = useState("");
   const [acting, setActing] = useState(false);
   const [askingForPerson, setAskingForPerson] = useState(false);
+  const [lost, setLost] = useState(false); // the conversation this page had open is not the backend's (any more)
   const data = conversation.data;
+
+  // Reading it again cannot bring it back, so the page lets go of it; the next message opens a new conversation.
+  useEffect(() => {
+    if (!conversation.gone) return;
+    setLost(true);
+    onStartOver();
+  }, [conversation.gone, onStartOver]);
+
+  // A new conversation starts clean: nothing of the last one's errors or questions stays over the empty chat.
+  function startOver() {
+    setNotice("");
+    setLost(false);
+    setAskingForPerson(false);
+    onStartOver();
+  }
 
   async function send(event: FormEvent) {
     event.preventDefault();
     const text = draft.trim();
     if (!text || sending !== null) return;
     setNotice("");
+    setLost(false);
     setSending(text);
     setDraft("");
     let id = conversationId;
@@ -190,11 +210,20 @@ function Chat({ conversationId, onOpened, onStartOver, draft, setDraft, draftBox
       }
       await api.say(id, text);
     } catch (error) {
-      setNotice(sentence(error));
-      // A lost answer proves nothing either way: the text goes back into the box only if the backend did not keep it.
-      const stored = id ? await api.conversation(id).catch(() => null) : null;
-      const last = stored?.messages.filter((m) => m.author === "customer").at(-1);
-      if (last?.content_untrusted !== text) setDraft(text);
+      if (isGone(error)) {
+        // The backend has no such conversation for this customer, so it kept nothing: the text goes back into the
+        // box, and sending it again opens a new conversation.
+        setLost(true);
+        onStartOver();
+        setDraft(text);
+      } else {
+        setNotice(sentence(error));
+        // A lost answer proves nothing either way: the text goes back into the box only if the backend did not keep
+        // it.
+        const stored = id ? await api.conversation(id).catch(() => null) : null;
+        const last = stored?.messages.filter((m) => m.author === "customer").at(-1);
+        if (last?.content_untrusted !== text) setDraft(text);
+      }
     } finally {
       setSending(null);
       await conversation.refresh();
@@ -224,13 +253,18 @@ function Chat({ conversationId, onOpened, onStartOver, draft, setDraft, draftBox
       <div className="chat-head">
         <h2 id="chat-title">Conversation</h2>
         {conversationId && (
-          <button type="button" className="quiet" onClick={onStartOver}>
+          <button type="button" className="quiet" onClick={startOver}>
             New conversation
           </button>
         )}
       </div>
+      {lost && (
+        <p className="notice info" role="status">
+          The conversation this page had open was not found. Your next message starts a new one.
+        </p>
+      )}
       {!conversationId && <p className="muted">Choose items on the left, or write to the assistant below.</p>}
-      {conversation.problem && <p className="notice warn">{conversation.problem}</p>}
+      {conversation.problem && !conversation.gone && <p className="notice warn">{conversation.problem}</p>}
       {withPerson && (
         <p className="notice info" role="status">
           <strong>{withPerson.label}.</strong> {withPerson.detail}

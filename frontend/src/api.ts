@@ -31,6 +31,14 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The backend has nothing at this address for this person (404). Reading it again cannot help, unlike every other
+ * failure, so a screen that had it open lets go of it instead of showing the error for ever.
+ */
+export function isGone(error: unknown): boolean {
+  return error instanceof ApiError && error.failure.kind === "not_found";
+}
+
 /** What an HTTP error answer means. FastAPI sends {"detail": text}; a refused check also sends "explanation". */
 export function failureFrom(status: number, payload: unknown): Failure {
   const body = typeof payload === "object" && payload !== null ? (payload as Record<string, unknown>) : {};

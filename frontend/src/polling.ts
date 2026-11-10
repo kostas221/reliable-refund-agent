@@ -3,11 +3,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiError, describe } from "./api";
+import { ApiError, describe, isGone } from "./api";
 
 export interface Polled<T> {
   data: T | undefined;
   problem: string; // why the last read failed; empty when it worked
+  gone: boolean; // the last read found nothing at this address (404): the screen lets go of it
   refresh: () => Promise<void>;
 }
 
@@ -42,6 +43,7 @@ export function newestAnswers<T>(apply: (value: T) => void, fail: (error: unknow
 export function usePolling<T>(load: (() => Promise<T>) | null, everyMs: number, key: string): Polled<T> {
   const [data, setData] = useState<T>();
   const [problem, setProblem] = useState("");
+  const [gone, setGone] = useState(false);
   const current = useRef(load);
   current.current = load;
   const round = useRef(0); // answers of an earlier key are dropped
@@ -50,8 +52,12 @@ export function usePolling<T>(load: (() => Promise<T>) | null, everyMs: number, 
       (value) => {
         setData(value);
         setProblem("");
+        setGone(false);
       },
-      (error) => setProblem(error instanceof ApiError ? describe(error.failure) : String(error)),
+      (error) => {
+        setProblem(error instanceof ApiError ? describe(error.failure) : String(error));
+        setGone(isGone(error));
+      },
     ),
   );
 
@@ -66,6 +72,7 @@ export function usePolling<T>(load: (() => Promise<T>) | null, everyMs: number, 
     round.current += 1;
     setData(undefined);
     setProblem("");
+    setGone(false);
     if (!current.current) return;
     void refresh();
     const timer = setInterval(() => {
@@ -77,5 +84,5 @@ export function usePolling<T>(load: (() => Promise<T>) | null, everyMs: number, 
     };
   }, [key, everyMs, refresh]);
 
-  return { data, problem, refresh };
+  return { data, problem, gone, refresh };
 }

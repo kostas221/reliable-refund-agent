@@ -37,6 +37,11 @@ def sign_in(page: Page, url: str, email: str) -> None:
 def ana_asks_for_the_mug(customer: Page, server: Server) -> Locator:
     """Ana signs in and asks for her refund; returns the Confirm button of the agent's proposal."""
     sign_in(customer, server.url, "ana.lima@example.test")
+    return asks_for_the_mug(customer)
+
+
+def asks_for_the_mug(customer: Page) -> Locator:
+    """Ana, signed in, asks for her refund; returns the Confirm button of the agent's proposal."""
     expect(customer.get_by_role("heading", name="Your orders")).to_be_visible()
     message = customer.get_by_label("Message")
     message.press_sequentially("Hi, I sent back the blue mug because it arrived chipped. Can I get a refund?")
@@ -330,4 +335,62 @@ def test_a_rejection_needs_a_reason_and_the_customer_is_shown_it(serve, browser)
     expect(card.locator("p.reason")).to_have_text(f"The staff member's reason: {reason}")
     assert staff_decisions(server) == [("rejected", reason)]
     assert refunds(server) == []
+    assert errors == []
+
+
+def test_an_address_that_names_what_is_gone_strands_neither_screen(serve, browser):
+    """Every start without --keep makes a new database, while the browser still offers yesterday's address, which
+    names a conversation or a request of the old one. The owner met "Not found." on both screens while recording the
+    demo (2026-11-10), with nothing on the screen that led on."""
+    server = serve("D01")
+    customer, staff, errors = two_people(browser)
+
+    sign_in(customer, f"{server.url}/#conversation=conversation-of-another-day", "ana.lima@example.test")
+    expect(customer.get_by_role("heading", name="Your orders")).to_be_visible()
+    # The screen says once, in words, what happened, forgets the address and is ready for a new conversation.
+    lost = customer.get_by_text("The conversation this page had open was not found")
+    expect(lost).to_be_visible()
+    expect(customer.get_by_text("Not found.", exact=True)).to_have_count(0)
+    expect(customer).not_to_have_url(re.compile("conversation="))
+    asks_for_the_mug(customer).click()
+    expect(lost).to_have_count(0)
+    expect(customer).to_have_url(re.compile("#conversation="))
+
+    sign_in(staff, f"{server.url}/#proposal=request-of-another-day", "rui.costa@shop.example.test")
+    expect(staff.get_by_role("heading", name="Queue")).to_be_visible()
+    expect(staff.get_by_text("The request in the page address was not found")).to_be_visible()
+    expect(staff.get_by_text("Not found.", exact=True)).to_have_count(0)
+    expect(staff).not_to_have_url(re.compile("proposal="))
+    # The same for a conversation and its case, as a reload of an old address gives them.
+    staff.goto(f"{server.url}/#conversation=conversation-of-another-day&handoff=case-of-another-day")
+    staff.reload()
+    gone = staff.get_by_text("The conversation in the page address was not found")
+    expect(gone).to_be_visible()
+    expect(staff.get_by_text("Not found.", exact=True)).to_have_count(0)
+    expect(staff).not_to_have_url(re.compile("conversation="))
+    # The queue leads on: Ana's request opens from it, and the note about the address goes.
+    expect(rui_opens_the_request(staff)).to_be_enabled()
+    expect(gone).to_have_count(0)
+    assert refunds(server) == []
+    assert errors == []
+
+
+def test_a_new_conversation_starts_without_the_last_ones_error(serve, browser):
+    """The owner pressed "New conversation" under an error, and the error stayed over the empty chat (2026-11-10)."""
+    server = serve("D01")
+    customer, _, errors = two_people(browser)
+    ana_asks_for_the_mug(customer, server)
+
+    server.stop()
+    message = customer.get_by_label("Message")
+    message.press_sequentially("Are you still there?")
+    message.press("Enter")
+    alert = customer.get_by_role("alert")
+    expect(alert).to_contain_text(NO_ANSWER, timeout=10_000)
+    server.start()
+
+    customer.get_by_role("button", name="New conversation").click()
+    expect(customer.get_by_text("Choose items on the left, or write to the assistant below.")).to_be_visible()
+    expect(alert).to_have_count(0)
+    expect(message).to_have_value("Are you still there?")  # her own words stay hers to send
     assert errors == []

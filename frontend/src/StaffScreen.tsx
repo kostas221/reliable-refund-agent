@@ -1,9 +1,11 @@
 // The staff console (plan sections 7 and 8): the queue, a proposal to approve or reject, a conversation with its
 // history, and the cases handed to a person. What the backend computed is shown apart from text nobody verified (the
 // model's summary, the seller's message, the texts of a handoff), which is labelled with who wrote it and shown as
-// plain text only. The approve button names the amount the backend computed, never one from that text.
+// plain text only. The approve button names the amount the backend computed, never one from that text. What is open
+// is kept in the page address; an address that names what the backend does not have (an old address after a new
+// database) is let go of, and the screen says so beside the queue.
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import { ApiError, api, describe } from "./api";
 import { ChatText, usePolicyTitles } from "./ChatText";
@@ -19,6 +21,8 @@ type Selection =
   | { kind: "proposal"; id: string }
   | { kind: "conversation"; id: string; handoffId?: string }
   | null;
+
+type Lost = "request" | "conversation"; // what the page address named and the backend does not have
 
 function sentence(error: unknown): string {
   return error instanceof ApiError ? describe(error.failure) : String(error);
@@ -43,8 +47,20 @@ function addressOf(selection: Selection): string {
 export function StaffScreen() {
   const queue = usePolling(api.staffQueue, QUEUE_EVERY_MS, "queue");
   const [selected, setSelected] = useState<Selection>(selectionInAddress);
+  const [lost, setLost] = useState<Lost | null>(null);
 
   useEffect(() => window.history.replaceState(null, "", addressOf(selected)), [selected]);
+
+  function choose(selection: Selection) {
+    setLost(null);
+    setSelected(selection);
+  }
+
+  // Reading it again cannot bring it back, so the page lets go of it and the queue leads on.
+  const letGo = useCallback((what: Lost) => {
+    setSelected(null);
+    setLost(what);
+  }, []);
 
   const handoff =
     selected?.kind === "conversation" && selected.handoffId
@@ -70,7 +86,7 @@ export function StaffScreen() {
                       type="button"
                       className="row"
                       aria-current={selected?.kind === "proposal" && selected.id === trusted.proposal_id}
-                      onClick={() => setSelected({ kind: "proposal", id: trusted.proposal_id })}
+                      onClick={() => choose({ kind: "proposal", id: trusted.proposal_id })}
                     >
                       <strong>{formatMoney(trusted.amount_minor, trusted.currency)}</strong> · {trusted.customer.display_name}
                       <span className="muted">
@@ -91,7 +107,7 @@ export function StaffScreen() {
                       <button
                         type="button"
                         className="row"
-                        onClick={() => setSelected({ kind: "conversation", id: untold.conversation_id })}
+                        onClick={() => choose({ kind: "conversation", id: untold.conversation_id })}
                       >
                         <strong>{untold.decision === "approved" ? "Approved" : "Rejected"}</strong> · {untold.proposal_id}
                         <span className="muted">
@@ -114,7 +130,7 @@ export function StaffScreen() {
                       className="row"
                       aria-current={selected?.kind === "conversation" && selected.handoffId === trusted.handoff_id}
                       onClick={() =>
-                        setSelected({ kind: "conversation", id: trusted.conversation_id, handoffId: trusted.handoff_id })
+                        choose({ kind: "conversation", id: trusted.conversation_id, handoffId: trusted.handoff_id })
                       }
                     >
                       <strong>{ORIGIN[trusted.origin]}</strong> · {trusted.customer_id}
@@ -130,13 +146,19 @@ export function StaffScreen() {
         )}
       </section>
       <section className="panel" aria-label="Details">
+        {!selected && lost && (
+          <p className="notice info" role="status">
+            The {lost} in the page address was not found.
+          </p>
+        )}
         {!selected && <p className="muted">Choose a request or a case from the queue.</p>}
         {selected?.kind === "proposal" && (
           <ProposalDetail
             key={selected.id}
             proposalId={selected.id}
-            onOpenConversation={(id) => setSelected({ kind: "conversation", id })}
+            onOpenConversation={(id) => choose({ kind: "conversation", id })}
             onChange={queue.refresh}
+            onGone={letGo}
           />
         )}
         {selected?.kind === "conversation" && (
@@ -144,8 +166,9 @@ export function StaffScreen() {
             key={selected.id}
             conversationId={selected.id}
             handoff={handoff}
-            onOpenProposal={(id) => setSelected({ kind: "proposal", id })}
+            onOpenProposal={(id) => choose({ kind: "proposal", id })}
             onChange={queue.refresh}
+            onGone={letGo}
           />
         )}
       </section>
@@ -169,12 +192,22 @@ function Unverified({ by, children }: { by: string; children: ReactNode }) {
   );
 }
 
-function ProposalDetail(props: { proposalId: string; onOpenConversation: (id: string) => void; onChange: () => Promise<void> }) {
-  const { proposalId, onOpenConversation, onChange } = props;
+interface ProposalProps {
+  proposalId: string;
+  onOpenConversation: (id: string) => void;
+  onChange: () => Promise<void>;
+  onGone: (what: Lost) => void;
+}
+
+function ProposalDetail({ proposalId, onOpenConversation, onChange, onGone }: ProposalProps) {
   const found = usePolling<StaffProposal>(() => api.staffProposal(proposalId), DETAIL_EVERY_MS, proposalId);
   const [acting, setActing] = useState(false);
   const [notice, setNotice] = useState("");
   const [reason, setReason] = useState(""); // a rejection's reason, shown to the customer and passed on by the agent
+
+  useEffect(() => {
+    if (found.gone) onGone("request");
+  }, [found.gone, onGone]);
 
   async function decide(decision: "approved" | "rejected") {
     setActing(true);
@@ -192,6 +225,7 @@ function ProposalDetail(props: { proposalId: string; onOpenConversation: (id: st
   }
 
   if (!found.data) {
+    if (found.gone) return null; // let go of in the effect above; the queue's panel says so
     return found.problem ? <p role="alert" className="notice error">{found.problem}</p> : <p role="status">Loading…</p>;
   }
   const { trusted, untrusted } = found.data;
@@ -267,9 +301,10 @@ interface ConversationProps {
   handoff?: QueuedHandoff;
   onOpenProposal: (id: string) => void;
   onChange: () => Promise<void>;
+  onGone: (what: Lost) => void;
 }
 
-function ConversationDetail({ conversationId, handoff, onOpenProposal, onChange }: ConversationProps) {
+function ConversationDetail({ conversationId, handoff, onOpenProposal, onChange, onGone }: ConversationProps) {
   const found = usePolling<StaffConversation>(
     () => api.staffConversation(conversationId),
     DETAIL_EVERY_MS,
@@ -279,6 +314,10 @@ function ConversationDetail({ conversationId, handoff, onOpenProposal, onChange 
   const [notice, setNotice] = useState("");
   const [askingTakeover, setAskingTakeover] = useState(false);
   const titles = usePolicyTitles();
+
+  useEffect(() => {
+    if (found.gone) onGone("conversation");
+  }, [found.gone, onGone]);
 
   async function act(action: () => Promise<unknown>) {
     setActing(true);
@@ -296,6 +335,7 @@ function ConversationDetail({ conversationId, handoff, onOpenProposal, onChange 
   }
 
   if (!found.data) {
+    if (found.gone) return null; // let go of in the effect above; the queue's panel says so
     return found.problem ? <p role="alert" className="notice error">{found.problem}</p> : <p role="status">Loading…</p>;
   }
   const data = found.data;

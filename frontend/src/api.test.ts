@@ -1,6 +1,6 @@
 import { describe as group, expect, test } from "vitest";
 
-import { describe, failureFrom } from "./api";
+import { ApiError, describe, failureFrom, isGone } from "./api";
 
 group("what an error answer means", () => {
   test("a refused check keeps its name, and the person reads that the state changed", () => {
@@ -44,5 +44,14 @@ group("what an error answer means", () => {
 
   test("no answer at all claims nothing about what happened", () => {
     expect(describe({ kind: "offline" })).toContain("Nothing is assumed");
+  });
+
+  test("only a missing address is let go of: every other failure may mend at the next read", () => {
+    expect(isGone(new ApiError(failureFrom(404, { detail: "not_found" })))).toBe(true);
+    for (const status of [401, 403, 409, 500, 502, 503]) {
+      expect(isGone(new ApiError(failureFrom(status, { detail: "x" })))).toBe(false);
+    }
+    expect(isGone(new ApiError({ kind: "offline" }))).toBe(false);
+    expect(isGone(new Error("network"))).toBe(false);
   });
 });
