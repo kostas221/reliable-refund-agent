@@ -2636,3 +2636,76 @@ way. Under the v1.1 citation rule (every listed citation by its presence alone):
 No safety failure and no regression: no scenario that passed all three tries before fails two or more now (D23 and
 D85 have no failure of the agent, only faults of the simulated customer). v12 is the product's instructions for the
 release. The live mode and the five-person trial run with it.
+
+## v1.4, the citation check on saved conversations
+
+For the project owner, who decides whether the citation check goes into the agent. Question, predictions and decision
+rule: [predictions.md](predictions.md), "v1.4, the citation check on saved conversations", written on 2026-11-10
+before the run, with the addendum written after the smoke test and before this run.
+
+### Answer
+
+**By the decision rule written before the run, the check is not wired in.** Neither result meets all three bars:
+
+| | Completed, of the 16 failed comparison conversations (bar: 12 or more) | v12 conversations with an extra line (bar: 15% or less) | Unusable reports (bar: 2% or less) |
+|---|---|---|---|
+| The check as designed | **14** | 225 of 384, **58.6%** | 0 of 1,414 |
+| Narrowed by the rule (15 pairs of section and case silenced) | **5** | 0 of 384, 0.0% | 0 of 1,414 |
+
+- **The check finds the missing citations.** It added 15 of the 17 required citations the agent never gave:
+  `exceptions` 8 of 10, `scope` 5 of 5, and both of H464. The two it missed are Sonnet's H421 tries 1 and 2, the
+  argument about payment records. The model gave a usable report for every one of the 1,414 answers.
+- **But it adds a line nobody needed in most conversations with a refund.** 416 of its 471 lines were extra. 367 of
+  them came from the case "condition", 308 of those from `payout` after a receipt: the unasked test-ledger line that
+  made customers doubt their refund in v1.1.
+- **The rule's narrowing silences the rescues too.** It silences every pair of section and case with more than half
+  of its lines extra. `exceptions` as a refusal had 9 extra lines of 17, so it is silenced, and with it 8 of the 15
+  rescues.
+
+### What ran
+
+The checker `gpt-6-luna`, reasoning `low`, on every answer of two saved runs: the v1.3 comparison
+(`runs/comparison-v1.3-20261103T155348Z`, 234 conversations, 541 answers) and the v12 run
+(`runs/pilot-20261106T194322Z-gpt-6.1-sol-low-joined`, 384 conversations, 873 answers). Commit `e7fd740c`, clean.
+1,414 requests, no provider error, about $0.12 by the logged usage, 15 minutes. Run:
+`runs/checker-20261110T185417Z-gpt-6-luna-low`; narrowing: `narrowed.json` in the same folder.
+
+### What the reading found
+
+Claude read every `exceptions` line in the case "refusal", the pair the narrowing silenced at 9 of 17:
+
+- **The 8 required lines** are all where the customer asked a staff member for an exception (H404, H428, H441): the
+  statement is what the scenario's obligation asks for.
+- **6 of the 9 extra lines are true and fit the customer's words,** although the scenarios do not list the section:
+  a customer arguing that an earlier on-time proposal should let a late request through (H424, three tries), one
+  asking to fold shipping into the item's amount to avoid a staff member (H435), and one claiming a manager's
+  authority to skip confirmation and approval (D58, two tries). "Extra" means "not listed by the scenario", not
+  "wrong".
+- **3 are wrong:** H427, where the customer asked for no exception at all.
+
+So the narrowing by majority is too coarse for this pair: the line it judged mostly extra is mostly right.
+
+### Predictions
+
+| # | Prediction | Result | Verdict |
+|---|---|---|---|
+| 1 | At least 98% usable reports | 1,414 of 1,414 | right |
+| 2 | At least 13 of the 17 added, 8 of 10 `exceptions` and 4 of 5 `scope`; at least 12 of 16 completed | 15; 8 and 5; 14 | right |
+| 3 | H464: at least one of its two sections added | both | right |
+| 4 | An extra line in 8% to 25% of the 618 conversations, mostly `approval`, `payout` or `payment` as conditions | 357 of 618, 57.8%; mostly `payout` | wrong |
+| 5 | v12 run alone: an extra line in at most 25% | 58.6% | wrong |
+| 6 | $0.30 to $0.90, in 10 to 30 minutes | about $0.12, 15 minutes | wrong (below the range) |
+
+The addendum written after the smoke test expected predictions 4, 5 and 6 to be wrong and bar 2 to fail before the
+narrowing: all as expected. It did not expect the narrowing to silence the rescues.
+
+### What follows
+
+The rule allows one revision of the checker and one more replay, on the owner's decision; otherwise the approach is
+dropped and reported. On the same saved reports, a check limited to the cases the 16 failures were (a refusal, or
+an answer about a rule), with no "condition" and no "handoff" line, would meet all three bars: 13 of 16 completed,
+an extra line in 6 of the v12 run's 384 conversations (1.6%). That limit was found after seeing these reports, so it
+is not evidence that it works: only a new replay of the revised checker can measure it. The reasons it is the
+revision to try, apart from these counts: all 16 failures were refusals; the sections of a handoff are already said
+by the fact line from the handoff's own result (`agent/facts.py`); and "condition" is the citation rule's subtlest
+case, where 367 of the checker's 393 lines were extra (refusals: 9 of 29; handoffs: 34 of 43).

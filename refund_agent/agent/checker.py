@@ -8,10 +8,18 @@ them. What was missing is a question asked of every answer and for every section
 rule?
 
 What. A small model reads the words of the conversation and one answer of the agent, and reports for every section
-of the policy whether that answer rests on it, and in which case of the citation rule (docs/v1.2/citation-rule.md):
-a refusal, a handoff, a condition of an eligible refund, or an answer about a rule. It reports through one tool whose
+of the policy whether that answer refuses a request on that section's rule, or explains that rule to a customer who
+asked about it: cases (a) and (d) of the citation rule (docs/v1.2/citation-rule.md). It reports through one tool whose
 arguments name every section, so no section is skipped. For each section it reports that no answer of the
 conversation has cited yet, `lines` gives that section's statement (STATEMENTS) with its citation.
+
+Why only those two cases (revision of 2026-11-11, the one the decision rule allowed). The first design also reported
+case (b), a handoff, and case (c), a condition of an eligible refund. On 1,414 saved answers it found 15 of the 17
+missing citations, but 367 of its 393 condition lines and 34 of its 43 handoff lines were ones no scenario needed,
+308 of them the unasked test-ledger line after a receipt (docs/pilot/results.md, "v1.4, the citation check on saved
+conversations"). All 16 failures it was built for were refusals; a handoff's sections are already said from the
+handoff's own result (agent/facts.py); and a condition is the rule's subtlest judgment. That limit was chosen after
+seeing those reports, so only a new replay of this version measures it.
 
 What it cannot do. It sees no tool, grants nothing and changes nothing the agent said or did; its report can only
 add a sentence of the policy. A wrong report adds a sentence the customer did not need, and a missed one leaves the
@@ -32,13 +40,10 @@ from refund_agent.policy import Policy
 
 REPORT_TOOL = "report_sections"
 NONE = "none"
-# The four cases of the citation rule in which an answer must carry a section.
+# The two cases of the citation rule the check reports: a refusal, and an answer about a rule.
 CASES = {
     "refusal": "the answer refuses a request of the customer, or a part of it, and this section is a rule that "
     "refuses it",
-    "handoff": "the answer tells the customer that a person takes over, and this section names that case",
-    "condition": "the answer allows a refund and tells the customer a condition or a fact of this section that "
-    "matters to what the customer asked or expected, for example that a request on its last day is still on time",
     "rule_explained": "the customer asked what a rule means for them, and the answer explains this section",
 }
 
@@ -76,8 +81,7 @@ STATEMENTS: dict[str, dict[str, dict[str, str]]] = {
         },
         "exceptions": {
             "*": "A staff member cannot approve a refund this policy does not allow, and a request one rule refuses "
-            "does not become a staff case because of another rule",
-            "handoff": "A person takes over when the customer asks for one, or in a case this policy names",
+            "does not become a staff case because of another rule"
         },
     }
 }
@@ -91,9 +95,11 @@ every section of the policy below, report whether the answer to check rests on t
 once, with one of these values for every section:
 
 {cases}
-- "none": anything else. Most sections are "none" for most answers. A section that holds for every refund, such as
-  confirmation and approval for an ordinary refund, is "none" unless the customer asked about it. An answer that
-  only greets, asks the customer a question or gives a receipt usually rests on no section.
+- "none": anything else. Most sections are "none" for most answers. Every section is "none" for an answer that
+  allows a refund, proposes one, gives its amount or its receipt, or tells the customer the next step, unless the
+  same answer also refuses a request or explains a rule the customer asked about. Every section is "none" for an
+  answer that says a person takes over, unless it also refuses a request. An answer that only greets or asks the
+  customer a question rests on no section.
 
 Read the customer's words as well as the answer:
 

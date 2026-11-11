@@ -1624,3 +1624,53 @@ The predictions above stand as written. The owner ran a smoke test first: Sol's 
   runs only (a smoke test is "not measured"). The check is wired in with its silenced pairs only if the narrowed
   result meets all three bars; that result was chosen on the reports it is measured on, so it is development
   evidence until a run with the check wired in and a new unseen set measure it.
+
+## v1.4, the revised citation check on saved conversations (written on 2026-11-11, before the run)
+
+For the owner, who chose on 2026-11-11 to make the one revision the decision rule allows. The result of the first
+design: `docs/pilot/results.md`, "v1.4, the citation check on saved conversations".
+
+### The question
+
+The first design found 15 of the 17 missing citations, but added a line nobody needed in 58.6% of the v12 run's
+conversations, and the rule's narrowing silenced the rescues with the extra lines. Does a checker that reports only
+refusals and answers about a rule keep the rescues without the extra lines?
+
+- **What changed, and nothing else:** the checker's cases. It reports "refusal" or "rule_explained" for a section,
+  or "none"; its instructions say that an answer that allows a refund, gives its amount, receipt or next step, or
+  says a person takes over rests on no section unless it also refuses a request or explains a rule the customer asked
+  about. The statements are the same, without the handoff's own sentence. The model, its reasoning, the agent and the
+  saved conversations are the same.
+- **What it is not:** fresh evidence. The limit was chosen after seeing the first design's reports, on the same
+  conversations it is now measured on. On those reports, keeping only the two cases gave 13 of 16 completed and an
+  extra line in 6 of 384 v12 conversations; this run measures what the model does when it is asked only for them.
+
+The command is the first design's, unchanged (the replay of the two saved runs, budget $1.50).
+
+Free checks before it: 38 tests pass, among them one that fails on the first design (a report of "condition" or
+"handoff" gives no line); the first request was written by `--dry-run` and read in full.
+
+### Predictions
+
+1. Usable reports: at least 99% of the 1,414 answers (first design: 100%).
+2. Completed: 11 to 15 of the 16 failed comparison conversations; `scope` 5 of 5; `exceptions` 7 to 9 of 10, H421's
+   two (Sonnet, the payment-records argument) still missed. H464, whose two citations were refusals restated after a
+   handoff, is uncertain.
+3. An extra line in 1% to 8% of the v12 run's 384 conversations (4 to 30), under the bar of 15%.
+4. `payout` lines: at most 10 in all (first design: 318). Most extra lines are `exceptions` as a refusal, where the
+   customer argued or claimed authority without the scenario listing the section (first design: 9), and `shipping`.
+5. The risk this revision takes: answers that allowed a refund reported as "rule_explained" or "refusal" instead.
+   At most 15 such lines in all, read one by one.
+6. About $0.10 to $0.15, in 10 to 20 minutes (first design: about $0.12, 15 minutes).
+
+### How it is read
+
+- **Decision rule: the same three bars,** on this run's result as it comes: at least 12 of 16 completed, an extra
+  line in at most 15% of the v12 run's conversations, at most 2% unusable reports. **No narrowing after it:** this is
+  the one revision the rule allowed.
+- **If all three are met,** the check is wired into the agent with failing-first tests, then measured where it can
+  generalize: one run on the 128 development scenarios with the check in the conversation (the customer and the
+  agent read its lines), then a new unseen set.
+- **If a bar is not met,** the approach is dropped and reported as a negative result, with what it found; the
+  agent stays as it is, with instructions v12.
+- **Reading.** Claude reads every line for a required section and every extra line, as for the first design.

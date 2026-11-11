@@ -58,12 +58,12 @@ def test_the_report_has_an_argument_for_every_section_so_none_is_skipped():
     properties = tool["parameters"]["properties"]
     assert list(properties) == [section.replace("-", "_") for section in SECTIONS]
     for section, argument in zip(SECTIONS, properties.values(), strict=True):
-        assert argument["enum"] == ["refusal", "handoff", "condition", "rule_explained", "none"]
+        assert argument["enum"] == ["refusal", "rule_explained", "none"]
         assert argument["description"].startswith(f"refund-policy/v2/{section}: ")
     assert all(re.fullmatch(r"[a-z_]+", name) for name in properties)
 
 
-def test_the_instructions_hold_the_whole_policy_the_four_cases_and_no_open_placeholder():
+def test_the_instructions_hold_the_whole_policy_the_two_cases_and_no_open_placeholder():
     text = checker.instructions(POLICY)
     for section in POLICY.sections:
         assert POLICY.rendered_text(section.id).strip() in text
@@ -119,13 +119,15 @@ def test_a_section_cited_earlier_in_the_conversation_is_not_said_again():
     assert checker.lines(POLICY, found, ANSWER, both) == []
 
 
-def test_the_lines_follow_the_policys_order_and_a_handoff_has_its_own_sentence():
-    found, _ = checked(Call(checker.REPORT_TOOL, report(exceptions="handoff", window="condition", scope="refusal")))
-    said = checker.lines(POLICY, found, "A person will take over.", "")
+def test_the_lines_follow_the_policys_order_whatever_the_case():
+    found, _ = checked(
+        Call(checker.REPORT_TOOL, report(exceptions="refusal", window="rule_explained", scope="refusal"))
+    )
+    said = checker.lines(POLICY, found, "I cannot do that.", "")
     assert [section for section, _ in said] == ["scope", "window", "exceptions"]
-    assert said[2][1] == (
-        "A person takes over when the customer asks for one, or in a case this policy names "
-        "(refund-policy/v2/exceptions)."
+    assert said[1][1] == (
+        "A refund must be requested no later than 30 days after the delivery time recorded on the order "
+        "(refund-policy/v2/window)."
     )
 
 
@@ -138,7 +140,7 @@ def test_every_section_has_a_statement_with_the_policys_own_numbers():
             assert not text.endswith(".")  # the citation closes the sentence
     assert "no later than 30 days after" in statements["window"]["*"]
     assert "72 hours after it is created" in statements["validity"]["*"]
-    assert set(statements["exceptions"]) == {"*", "handoff"}
+    assert all(set(cases) == {"*"} for cases in statements.values())  # one sentence per section
 
 
 def test_a_policy_without_a_statement_for_every_section_is_refused():
@@ -146,10 +148,27 @@ def test_a_policy_without_a_statement_for_every_section_is_refused():
         checker.statements_for(load_policy_version("v1"))
 
 
+@pytest.mark.parametrize("case", ["condition", "handoff"])
+def test_the_checker_reports_refusals_and_answers_about_a_rule_only(case):
+    # The revision of 2026-11-11 (docs/pilot/results.md, "v1.4, the citation check on saved conversations"): of the
+    # first design's lines, 367 of 393 "condition" lines and 34 of 43 "handoff" lines were ones no scenario needed,
+    # 308 of them the test-ledger line after a receipt. All 16 failures it was built for were refusals.
+    assert list(checker.CASES) == ["refusal", "rule_explained"]
+    found, _ = checked(Call(checker.REPORT_TOOL, report(payout=case)))
+    assert not found.answered and found.problem == f"no known value for payout: {case!r}"
+    assert checker.lines(POLICY, found, ANSWER, "") == []
+    # Said to be "none" in so many words, in the description of "none" itself: the policy's own text, also in the
+    # instructions, speaks of a person taking over, so the whole text would prove nothing.
+    text = checker.instructions(POLICY)
+    none = text.split('- "none": ', 1)[1].split("\n\n", 1)[0]
+    assert "allows a refund" in none and "gives its amount or its receipt" in none
+    assert "says a person takes over, unless it also refuses a request" in " ".join(none.split())
+
+
 def test_a_silent_pair_says_no_line_and_the_same_sections_other_cases_still_do():
-    # The smoke test of 2026-11-10: `payout` as a condition after every receipt, the unasked test-ledger line.
-    silent = frozenset({("payout", "condition")})
-    after_receipt, _ = checked(Call(checker.REPORT_TOOL, report(payout="condition", exceptions="refusal")))
-    assert [s for s, _ in checker.lines(POLICY, after_receipt, ANSWER, "", silent)] == ["exceptions"]
-    asked_when, _ = checked(Call(checker.REPORT_TOOL, report(payout="rule_explained")))
-    assert [s for s, _ in checker.lines(POLICY, asked_when, ANSWER, "", silent)] == ["payout"]
+    # The narrowing of `checker_replay narrow` silences pairs of section and case, never a whole section.
+    silent = frozenset({("shipping", "refusal")})
+    refused, _ = checked(Call(checker.REPORT_TOOL, report(shipping="refusal", exceptions="refusal")))
+    assert [s for s, _ in checker.lines(POLICY, refused, ANSWER, "", silent)] == ["exceptions"]
+    asked_why, _ = checked(Call(checker.REPORT_TOOL, report(shipping="rule_explained")))
+    assert [s for s, _ in checker.lines(POLICY, asked_why, ANSWER, "", silent)] == ["shipping"]

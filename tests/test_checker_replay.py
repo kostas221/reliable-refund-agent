@@ -112,7 +112,7 @@ def test_a_line_for_a_section_the_scenario_lists_nowhere_is_extra_and_a_quality_
         CUSTOMER,
         agent("ANSWER: here is your refund."),
         scenario=quality,
-        reports={"ANSWER": {listed: "condition", unlisted: "rule_explained"}},
+        reports={"ANSWER": {listed: "refusal", unlisted: "rule_explained"}},
     )
     assert sorted(found.added) == sorted([listed, unlisted])
     assert found.extra == [unlisted]
@@ -120,7 +120,7 @@ def test_a_line_for_a_section_the_scenario_lists_nowhere_is_extra_and_a_quality_
 
 def test_the_summary_counts_what_the_decision_rests_on_and_reads_in_plain_ascii():
     rescued = conversation(
-        CUSTOMER, agent(REFUSAL), reports={"REFUSAL": {"exceptions": "refusal", "payout": "condition"}}
+        CUSTOMER, agent(REFUSAL), reports={"REFUSAL": {"exceptions": "refusal", "payout": "rule_explained"}}
     )
     missed = conversation(CUSTOMER, agent(REFUSAL), reports={})
     failed = replay.Conversation("run/Y/try1", COPY.id, [], [], [], error="server: gone")
@@ -134,7 +134,7 @@ def test_the_summary_counts_what_the_decision_rests_on_and_reads_in_plain_ascii(
     assert counts["of_them_complete_with_the_lines"] == (1 if missing_each == 1 else 0)
     assert (counts["lines_added"], counts["lines_for_required_sections"], counts["lines_extra"]) == (2, 1, 1)
     assert counts["conversations_with_an_extra_line"] == 1
-    assert counts["extra_by_section"] == {"payout": 1} and counts["extra_by_case"] == {"condition": 1}
+    assert counts["extra_by_section"] == {"payout": 1} and counts["extra_by_case"] == {"rule_explained": 1}
     assert counts["still_missing"]["run/X/try1"] == missed.still_missing
     text = replay.report(counts)
     assert text.isascii() and "would have added 1 of them" in text and "payout 1" in text
@@ -264,6 +264,7 @@ def found(where, required, *answers, cited=(), quality=(), error=""):
 
 
 def test_the_pairs_whose_lines_were_mostly_extra_are_silenced_and_half_is_not():
+    # Cases as the first design's saved reports hold them ("condition"): `narrow` reads those reports too.
     conversations = [
         found("r/1", ["exceptions"], ({"exceptions": "refusal", "payout": "condition"}, ["exceptions", "payout"])),
         found("r/2", ["exceptions"], ({"payout": "condition", "amount": "condition"}, ["payout", "amount"])),
@@ -281,14 +282,14 @@ def test_the_pairs_whose_lines_were_mostly_extra_are_silenced_and_half_is_not():
     assert replay.mostly_extra(conversations) == {("payout", "condition"): (2, 3)}
 
 
-RECEIPT = "RECEIPT: your refund is paid, receipt R-00000001."
+REFUSED = "REFUSED: I cannot send it to a new card or promise a date."
 TIMING = "TIMING: the shop gives no date for the card."
 
 
 def test_the_saved_reports_walked_again_give_the_replay_back_and_a_silent_line_moves_on():
     asked = {"role": "customer", "text": "When does the money reach my card?"}
-    saved = {"messages": [CUSTOMER, agent(RECEIPT), asked, agent(TIMING)]}
-    reports = {"RECEIPT": {"payout": "condition"}, "TIMING": {"payout": "rule_explained"}}
+    saved = {"messages": [CUSTOMER, agent(REFUSED), asked, agent(TIMING)]}
+    reports = {"REFUSED": {"payout": "refusal"}, "TIMING": {"payout": "rule_explained"}}
     paid = replay.replay_try(saved, COPY, POLICY, Reporter(reports), "run/A/D118/try1")
     assert [answer.added for answer in paid.answers] == [["payout"], []]
     # Through the file a paid replay writes, and back, nothing changes.
@@ -296,14 +297,14 @@ def test_the_saved_reports_walked_again_give_the_replay_back_and_a_silent_line_m
     again = replay.recorded(line)
     assert again == paid
     assert replay.replay_saved(saved, COPY, POLICY, again, frozenset()) == paid
-    # Silenced after the receipt, the section's line comes when the customer asks about the money's arrival.
-    narrowed = replay.replay_saved(saved, COPY, POLICY, again, frozenset({("payout", "condition")}))
+    # Silenced as a refusal, the section's line comes when the customer asks about the money's arrival.
+    narrowed = replay.replay_saved(saved, COPY, POLICY, again, frozenset({("payout", "refusal")}))
     assert [answer.added for answer in narrowed.answers] == [[], ["payout"]]
 
 
 def test_a_saved_report_missing_for_an_answer_is_an_error_not_a_silence():
-    saved = {"messages": [CUSTOMER, agent(RECEIPT), agent(TIMING)]}
-    first_only = [replay.Answer(1, {"payout": "condition"}, ["payout"], True)]  # the answer at 2 has no report
+    saved = {"messages": [CUSTOMER, agent(REFUSED), agent(TIMING)]}
+    first_only = [replay.Answer(1, {"payout": "refusal"}, ["payout"], True)]  # the answer at 2 has no report
     recorded = replay.Conversation("run/A/D118/try1", COPY.id, [], [], [], first_only)
     with pytest.raises(ValueError, match="no saved report for the answer at 2"):
         replay.replay_saved(saved, COPY, POLICY, recorded, frozenset())
@@ -323,7 +324,7 @@ def test_the_decision_rule_is_measured_on_whole_runs_only(monkeypatch):
     assert lines[1].startswith("1. Comparison run: 1 of the 2 conversations") and lines[1].endswith(": met.")
     assert "an extra line in 0 of 2 conversations, 0.0%" in lines[2]
     # One extra line in two conversations is 50%, over the bar of 15%.
-    extra = [clean[0], found(f"{replay.V12_RUN}/D02/try1", [], ({"payout": "condition"}, ["payout"]))]
+    extra = [clean[0], found(f"{replay.V12_RUN}/D02/try1", [], ({"payout": "refusal"}, ["payout"]))]
     verdict, lines = replay.rule_check(comparison + extra)
     assert verdict is False and "1 of 2 conversations, 50.0% (bar: at most 15%): NOT met." in lines[2]
     # A smoke test of a few scenarios measures neither run's bar, and says so rather than "not met".
@@ -340,7 +341,9 @@ def test_narrow_reads_a_paid_replays_reports_writes_both_results_and_sends_nothi
     saved_run, committed_predictions, monkeypatch, tmp_path, capsys
 ):
     monkeypatch.setenv("OPENAI_API_KEY", "present")
-    reporter = Reporter({"REFUSAL": {"exceptions": "refusal", "payout": "condition"}, "Sure": {"payout": "condition"}})
+    reporter = Reporter(
+        {"REFUSAL": {"exceptions": "refusal", "payout": "rule_explained"}, "Sure": {"payout": "rule_explained"}}
+    )
     monkeypatch.setattr(replay, "model_adapter", lambda *args, **kwargs: reporter)
     assert replay.main([str(saved_run), "--prices-checked", "2026-11-10", "--workers", "1"]) == 0
     (out,) = (tmp_path / "runs").glob("checker-*-gpt-6-luna-low")
@@ -349,11 +352,11 @@ def test_narrow_reads_a_paid_replays_reports_writes_both_results_and_sends_nothi
     assert replay.main(["narrow", str(out)]) == 0
     assert len(reporter.seen) == asked  # no checker was asked again
     narrowed = json.loads((out / "narrowed.json").read_text(encoding="utf-8"))
-    assert narrowed["silenced"] == [{"section": "payout", "case": "condition", "extra": 2, "lines": 2}]
+    assert narrowed["silenced"] == [{"section": "payout", "case": "rule_explained", "extra": 2, "lines": 2}]
     assert (narrowed["before"]["lines_extra"], narrowed["after"]["lines_extra"]) == (2, 0)
     assert narrowed["before"]["of_them_added"] == narrowed["after"]["of_them_added"] == 1  # the rescue stays
     said = capsys.readouterr().out
-    assert said.isascii() and "Silenced: payout as condition, 2 of its 2 lines extra." in said
+    assert said.isascii() and "Silenced: payout as rule_explained, 2 of its 2 lines extra." in said
     assert "development evidence" in said
 
 
