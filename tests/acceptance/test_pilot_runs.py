@@ -28,6 +28,9 @@ ARGS = argparse.Namespace(
     budget_usd=1.0,
     prices_checked=date(2026, 10, 18),
     repeats=1,
+    citation_check=False,
+    checker_model="gpt-6-luna",
+    checker_reasoning="low",
 )
 TWO = {"D01": DEVELOPMENT["D01"], "D04": DEVELOPMENT["D04"]}
 
@@ -196,6 +199,32 @@ def test_a_paid_run_keeps_the_computer_awake_and_names_the_simulated_customers_m
     (run,) = tmp_path.glob("pilot-*")
     identity = json.loads((run / "manifest.json").read_text(encoding="utf-8"))["identity"]
     assert (identity["model"], identity["simulator_model"]) == ("gpt-6-luna", "gpt-6-luna")
+
+
+def test_the_citation_check_reaches_each_try_and_the_manifest_records_it(recorded, monkeypatch, tmp_path):
+    # Plan change log, 2026-11-11: the check is off unless asked for; on, each try's agent gets it, with the checker's
+    # model under its own role in the run's budget, and the manifest names what it ran with.
+    given = []
+
+    def judged(scenario, *_, citation_check=None, **__):
+        given.append(citation_check)
+        return RunResult(scenario.id, "A", Verdict(scenario.id, ()), [], 0, None)
+
+    monkeypatch.setattr(trials, "run_scenario", judged)
+    assert pilot.paid_run(argparse.Namespace(**{**vars(ARGS), "citation_check": True}), TWO, "abc123") == 0
+    assert len(given) == 2 and all(check is not None and check.silent == frozenset() for check in given)
+    adapter = given[0].model  # the request log around the checker's adapter
+    assert adapter.inner.name == "gpt-6-luna/low" and adapter.inner.role == "checker"
+    assert adapter.path.name == "checker-requests.jsonl" and adapter.path.parent.name == "try1"
+    (run,) = tmp_path.glob("pilot-*")
+    assert run.name.endswith("-gpt-6-luna-none-checked")
+    found = json.loads((run / "manifest.json").read_text(encoding="utf-8"))["identity"]["citation_check"]
+    assert (found["model"], found["reasoning"], found["silent"]) == ("gpt-6-luna", "low", [])
+    assert len(found["instructions_sha256"]) == 64 and "exceptions" in found["statements"]
+
+    given.clear()
+    pilot.paid_run(ARGS, {"D01": DEVELOPMENT["D01"]}, "abc123")
+    assert given == [None]  # off by default
 
 
 class _OneSecond(datetime):

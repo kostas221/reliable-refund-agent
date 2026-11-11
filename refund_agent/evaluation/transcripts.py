@@ -99,8 +99,16 @@ def render_conversation(result: dict) -> list[str]:
         else:
             for call in message.get("tool_calls", []):
                 lines.append(f"- agent calls `{call['name']}` `{call['arguments']}`")
+            # The backend's own lines, which the customer reads as the agent's, are marked for the reader.
+            speaker = (
+                "Backend, citation check"
+                if message.get("checker_line")
+                else "Backend, fact line"
+                if message.get("fact_line")
+                else "Agent"
+            )
             if message.get("text"):
-                lines.append(f"**Agent:** {message['text']}")
+                lines.append(f"**{speaker}:** {message['text']}")
         lines.append("")
     for status, title in (("failed", "Failed"), ("not_exercised", "Not exercised"), ("pending", "Pending")):
         items = [item for item in result["items"] if item["status"] == status]

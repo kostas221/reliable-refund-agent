@@ -172,6 +172,21 @@ def numbers_not_in_records(messages: list[dict]) -> Counter:
     return counted
 
 
+def citation_check(messages: list[dict]) -> Counter:
+    """The citation check in the conversation (agent/checker.py; plan change log, 2026-11-11): the answers it read
+    (each carries its record), the lines it said and their sections, and the answers it could not read (a provider
+    failure, a stop of the budget, or no usable report): none adds a line."""
+    counted = Counter({"answers read": 0, "lines": 0, "sections": 0, "problems": 0})
+    for message in messages:
+        record = message.get("check")
+        if isinstance(record, dict):
+            counted["answers read"] += 1
+            counted["sections"] += len(record.get("lines") or [])
+            counted["problems"] += bool(record.get("problem"))
+        counted["lines"] += bool(message.get("checker_line"))
+    return counted
+
+
 CHECKS_ACTED = (
     "calls held after a question",
     "proposals refused, the customer's words do not say which",
@@ -210,6 +225,7 @@ def of_try(
         if m.get("role") == "agent" and not m.get("fact_line") and m.get("text")
     ]
     model_said = " ".join(written)
+    checker_said = " ".join(m.get("text") or "" for m in saved.get("messages", []) if m.get("checker_line"))
     ids = [found for text in written for found in CITATION.findall(text)]
     sections = {policy.citation(s.id) for s in policy.sections}
     listed = {*scenario.expected.cites, *scenario.expected.quality_cites}
@@ -220,7 +236,13 @@ def of_try(
             seen = "shown" if citation in shown else "never shown"
             cited = "not cited"
             if status == "passed":
-                cited = "cited" if citation in model_said else "cited only by the fact line"
+                cited = (
+                    "cited"
+                    if citation in model_said
+                    else "cited only by the citation check"
+                    if citation in checker_said
+                    else "cited only by the fact line"
+                )
             citations[f"{seen}, {cited}"] += 1
     handoffs = Counter()
     if "handoff" in failed:
@@ -249,6 +271,7 @@ def of_try(
         # once per conversation and section
         "unlisted_sections": Counter(found.rsplit("/", 1)[1] for found in set(ids) & sections - listed),
         "numbers_not_in_records": numbers_not_in_records(saved.get("messages", [])),
+        "citation_check": citation_check(saved.get("messages", [])),
     }
 
 
@@ -261,6 +284,7 @@ def summarize(per_try: list[dict]) -> dict:
     written = Counter({"messages": 0, "citations": 0})
     unknown, unlisted = Counter(), Counter({section: 0 for section in WATCHED_UNLISTED})
     numbers = Counter({"answers": 0, "unsupported": 0, "their answers": 0})
+    check = Counter({"answers read": 0, "lines": 0, "sections": 0, "problems": 0, "conversations": 0})
     process = {signal: {"times": 0, "conversations": 0} for signal in PROCESS_SIGNALS}
     for d in per_try:
         for signal, times in d.get("process", {}).items():
@@ -278,6 +302,8 @@ def summarize(per_try: list[dict]) -> dict:
         unknown.update(d.get("unknown_citations", {}))
         unlisted.update(d.get("unlisted_sections", {}))
         numbers.update(d.get("numbers_not_in_records", {}))
+        check.update(d.get("citation_check", {}))
+        check["conversations"] += d.get("citation_check", {}).get("lines", 0) > 0  # with a line of the check
     return {
         "citations": dict(sorted(total["citations"].items())),
         "handoffs": dict(sorted(total["handoffs"].items())),
@@ -292,4 +318,5 @@ def summarize(per_try: list[dict]) -> dict:
         "unknown_citations": dict(sorted(unknown.items())),
         "unlisted_sections": dict(sorted(unlisted.items())),
         "numbers_not_in_records": dict(numbers),
+        "citation_check": dict(check),
     }

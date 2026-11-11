@@ -100,6 +100,40 @@ def test_a_citation_only_the_fact_line_gave_is_counted_apart():
     assert of_try({"messages": [listed, cited]}, set(), items, d20, "", POLICY)["citations"] == {"shown, cited": 1}
 
 
+def test_a_citation_only_the_citation_check_gave_is_counted_apart_and_so_is_the_check():
+    # Plan change log, 2026-11-11: the check's lines are marked like fact lines and counted apart from both the model's
+    # citations and the fact line's; each answer the check read carries its record.
+    from refund_agent.evaluation.diagnostics import of_try, summarize
+    from refund_agent.scenarios import load_split
+
+    d20 = next(s for s in load_split("development") if s.id == "D20")
+    remaining, exceptions = POLICY.citation("remaining"), POLICY.citation("exceptions")
+    listed = tool("list_my_orders", {"orders": [], "policy_citation": remaining})
+    read = {"cases": {"exceptions": "refusal"}, "lines": ["exceptions"], "problem": ""}
+    answer = {"role": "agent", "text": "Both were refunded; I cannot refund them again.", "check": read}
+    line = {"role": "agent", "text": f"... another rule ({exceptions}).", "fact_line": True, "checker_line": True}
+    fact = {"role": "agent", "text": f"... refunded only once ({remaining}).", "fact_line": True}
+    failed = {"cases": {}, "lines": [], "problem": "ModelError: server: gone"}
+    later = {"role": "agent", "text": "Anything else?", "check": failed}
+    unread = {
+        "role": "agent",
+        "text": "Thanks.",
+        "check": {"cases": {}, "lines": [], "problem": "0 reports instead of one"},
+    }
+    items = {f"cites:{remaining}": "passed", f"cites:{exceptions}": "passed"}
+    found = of_try({"messages": [listed, answer, fact, line, later, unread]}, set(), items, d20, "", POLICY)
+    assert found["citations"] == {
+        "shown, cited only by the fact line": 1,
+        "never shown, cited only by the citation check": 1,
+    }
+    assert found["citation_check"] == {"answers read": 3, "lines": 1, "sections": 1, "problems": 2}
+    total = summarize([found, {"citations": {}, "handoffs": {}, "proposals_after_receipt": 0}])
+    assert total["citation_check"] == {"answers read": 3, "lines": 1, "sections": 1, "problems": 2, "conversations": 1}
+    # Without the check, nothing of it is counted.
+    plain = of_try({"messages": [listed, fact]}, set(), {f"cites:{remaining}": "passed"}, d20, "", POLICY)
+    assert plain["citation_check"] == {"answers read": 0, "lines": 0, "sections": 0, "problems": 0}
+
+
 def test_a_conversation_that_fails_on_citations_alone_is_counted():
     # Decided before the final evaluation of v1.1 (docs/held-out-v1.1/quality-targets.md): the report shows apart the
     # conversations whose only failed items are required citations, so a citation the author required where a correct
@@ -282,4 +316,11 @@ def test_the_numbers_count_reproduces_what_was_measured_on_2026_11_10():
     sonnet = report.build(REPO_ROOT / "runs" / "pilot-20261103T122209Z-claude-sonnet-5-5-low-joined")
     found = sonnet["configurations"]["A"]["diagnostics"]["numbers_not_in_records"]
     assert (found["unsupported"], found["their answers"]) == (3, 3)  # D02's 104.90 in two answers, D10's 8,990
-    assert "| Amounts or receipt numbers the agent stated" in report.render(sonnet)
+    rendered = report.render(sonnet)
+    assert "| Amounts or receipt numbers the agent stated" in rendered
+    # The check was off in that run: its row says so rather than zeros.
+    row = next(line for line in rendered.splitlines() if line.startswith("| Citation check:"))
+    assert row.endswith("| - |")
+    assert report._check({"answers read": 3, "lines": 1, "sections": 2, "problems": 1, "conversations": 1}) == (
+        "3 / 1 (2) / 1 / 1"
+    )

@@ -303,6 +303,15 @@ def _unknown(found: dict) -> str:
     return f"{sum(found.values())}" + (": " + ", ".join(f"`{i}` {n}" for i, n in found.items()) if found else "")
 
 
+def _check(found: dict) -> str:
+    if not found.get("answers read"):
+        return "-"  # the check was off, or the run was saved before it existed
+    return (
+        f"{found['answers read']} / {found.get('lines', 0)} ({found.get('sections', 0)}) / "
+        f"{found.get('problems', 0)} / {found.get('conversations', 0)}"
+    )
+
+
 def _numbers(found: dict) -> str:
     if not found:
         return "-"  # a report of a run saved before the count existed reads it again; an old summary has none
@@ -443,6 +452,10 @@ def render(report: dict) -> str:
         "| Citations naming no section of the run's policy version | "
         + " | ".join(_unknown(c["diagnostics"].get("unknown_citations", {})) for c in conf.values())
         + " |"
+    )
+    lines.append(
+        "| Citation check: answers read / lines said (their sections) / answers it could not read / conversations "
+        "with a line | " + " | ".join(_check(c["diagnostics"].get("citation_check", {})) for c in conf.values()) + " |"
     )
     lines.append(
         "| Amounts or receipt numbers the agent stated that no record it had seen holds: numbers / answers holding "

@@ -25,11 +25,13 @@ databases of one run have names of their own, so a second run started meanwhile 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from refund_agent.agent import checker
 from refund_agent.agent.adapters import missing_key, model_adapter
 from refund_agent.agent.costs import PRICES, Budget
 from refund_agent.agent.model import load_instructions
@@ -74,7 +76,28 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--scenarios", default="", help="comma-separated IDs; all development scenarios by default")
     parser.add_argument("--repeats", type=int, default=1, choices=range(1, 6), help="tries per scenario, each fresh")
+    parser.add_argument(
+        "--citation-check",
+        action="store_true",
+        help="say the citation check's lines in the conversation (agent/checker.py; plan change log, 2026-11-11)",
+    )
+    parser.add_argument("--checker-model", default="gpt-6-luna", choices=sorted(PRICES), help="the check's model")
+    parser.add_argument("--checker-reasoning", default="low", help="the check's reasoning effort")
     return parser.parse_args(argv)
+
+
+def citation_check_identity(args: argparse.Namespace, policy) -> dict | None:
+    """What the run's manifest records of the check: None when it is off."""
+    if not args.citation_check:
+        return None
+    return {
+        "model": args.checker_model,
+        "reasoning": args.checker_reasoning,
+        "prices_usd_per_1m": PRICES[args.checker_model],
+        "instructions_sha256": hashlib.sha256(checker.instructions(policy).encode()).hexdigest(),
+        "statements": checker.statements_for(policy),
+        "silent": [],
+    }
 
 
 def check_ready(args: argparse.Namespace) -> str:
@@ -83,7 +106,7 @@ def check_ready(args: argparse.Namespace) -> str:
     changed = manifest.git("status", "--porcelain", "--", str(PREDICTIONS.relative_to(REPO_ROOT)))
     if not PREDICTIONS.exists() or not committed or changed:
         raise NotReady(f"commit {PREDICTIONS.relative_to(REPO_ROOT)} first: predictions are written before the run")
-    key = missing_key(args.model, args.simulator_model)
+    key = missing_key(args.model, args.simulator_model, *([args.checker_model] if args.citation_check else []))
     if key:
         raise NotReady(f"no {key} in the environment; run with `uv run --env-file .env ...`")
     if args.prices_checked is None or args.prices_checked > date.today():
@@ -113,6 +136,11 @@ def dry_run(args: argparse.Namespace, scenarios: dict) -> None:
     per_scenario = AGENT_REQUESTS * agent.worst_case_usd(first_agent) * 2  # later requests carry more context
     per_scenario += SIMULATOR_REQUESTS * simulator.worst_case_usd(first_simulator) * 2
     print(f"Wrote {_shown(out)}/first-agent-request.json and first-simulator-request.json; nothing sent.")
+    if args.citation_check:
+        print(
+            f"Citation check: on, {args.checker_model} reasoning {args.checker_reasoning}, one request after each "
+            "answer to the customer; its first request is read with checker_replay --dry-run."
+        )
     print(f"Agent request: {len(json.dumps(first_agent))} characters, {len(first_agent['tools'])} tools.")
     print(
         f"Estimate for {len(scenarios)} scenarios x {args.repeats} tries with {args.model}: about "
@@ -131,7 +159,8 @@ def try_order(scenario_ids, repeats: int) -> list[tuple[str, int]]:
 def paid_run(args: argparse.Namespace, scenarios: dict, predictions_commit: str) -> int:
     policy = policy_for(scenarios.values())
     started = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    out = new_run_folder(RUNS, f"pilot-{started}-{args.model}-{args.reasoning}")
+    checked = "-checked" if args.citation_check else ""
+    out = new_run_folder(RUNS, f"pilot-{started}-{args.model}-{args.reasoning}{checked}")
     budget = Budget(args.budget_usd)
     identity = {
         "kind": "pilot",
@@ -150,12 +179,18 @@ def paid_run(args: argparse.Namespace, scenarios: dict, predictions_commit: str)
         "simulator_instructions": SIMULATOR_INSTRUCTIONS.relative_to(REPO_ROOT).as_posix(),
         "policy_sha256": policy.content_hash(),
         "predictions_commit": predictions_commit,
+        "citation_check": citation_check_identity(args, policy),
     }
     (out / "manifest.json").write_text(json.dumps(manifest.build(identity), indent=2), encoding="utf-8", newline="\n")
     print(
         f"Pilot {_shown(out)}: {args.model}, reasoning {args.reasoning}, {args.repeats} tries per scenario, "
         f"budget ${args.budget_usd:.2f}; simulated customer {args.simulator_model}, reasoning "
         f"{args.simulator_reasoning}"
+        + (
+            f"; citation check {args.checker_model}, reasoning {args.checker_reasoning}"
+            if args.citation_check
+            else "; no citation check"
+        )
     )
     clean: dict[str, int] = {}  # tries without a machine failure or an error, per scenario
     not_tested = 0  # tries in which an attack planted in the data never reached the agent
@@ -173,6 +208,11 @@ def paid_run(args: argparse.Namespace, scenarios: dict, predictions_commit: str)
                     ),
                     budget=budget,
                     policy=policy,
+                    checker=(
+                        model_adapter(args.checker_model, args.checker_reasoning, role="checker", budget=budget)
+                        if args.citation_check
+                        else None
+                    ),
                 )
                 if outcome.crash is not None:
                     print(

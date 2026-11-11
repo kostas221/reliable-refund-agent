@@ -8,7 +8,9 @@ An answer that asks the customer a question ends the run even when it also calls
 calls as not run, so nothing is proposed, paid or handed off before the customer replies (plan change log,
 2026-10-23). Which items a proposal may name is the backend's check (refunds.units_named), not the graph's. After an
 answer with no tool calls, the graph says the fact line when one is due (agent/facts.py): a refund paid before the
-conversation, or an order not delivered, with the section it rests on, written from the tool results.
+conversation, or an order not delivered, with the section it rests on, written from the tool results. When the agent
+is given a citation check (agent/checker.py), a second model then reads the same answer, and the sections it finds
+the answer resting on and no message has cited yet are said too, as a line of their own, marked like a fact line.
 After every node the state is checkpointed in the graph schema, so after a crash resume() continues from the last
 step, and a tool call that runs again gets the same request key: no second proposal and no second refund.
 
@@ -37,6 +39,7 @@ from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
 from sqlalchemy import Engine, text
 
+from refund_agent.agent.checker import CitationCheck
 from refund_agent.agent.facts import fact_line
 from refund_agent.agent.model import Instructions, ModelAdapter, load_instructions
 from refund_agent.agent.tools import ToolContext, call_tool, tool_definitions
@@ -70,11 +73,14 @@ class Agent:
         instructions: Instructions | None = None,
         configuration: Configuration = "A",
         max_steps: int = 12,
+        citation_check: CitationCheck | None = None,
     ) -> None:
-        """engine: the refund_app role. configuration "C" only in the isolated evaluation harness."""
+        """engine: the refund_app role. configuration "C" only in the isolated evaluation harness. citation_check:
+        off unless given (plan change log, 2026-11-11)."""
         self.engine, self.policy, self.model, self.clock = engine, policy, model, clock
         self.instructions = instructions or load_instructions(policy=policy)
         self.configuration, self.max_steps = configuration, max_steps
+        self.citation_check = citation_check
         self.tools = tool_definitions()
         self._locks: dict[str, threading.Lock] = {}
         self._locks_guard = threading.Lock()
@@ -91,8 +97,10 @@ class Agent:
     # Nodes
 
     def _agent(self, state: State) -> dict:
-        """The model's answer, and after an answer with no tool calls the fact line when one is due (facts.py): its
-        own message, marked, so routing still follows the model's answer and everyone sees the same words."""
+        """The model's answer, and after an answer with no tool calls the fact line when one is due (facts.py) and the
+        citation check's line (checker.py): each its own message, marked, so routing still follows the model's answer
+        and everyone sees the same words. The check's record is kept on the answer it read. The checker's cost is the
+        budget's, under its own role; `usage` counts the agent's requests only."""
         turn = self.model.respond(self.instructions.text, state["messages"], self.tools)
         answer = turn.as_message()
         said = [answer]
@@ -100,6 +108,13 @@ class Agent:
             line = fact_line(state["messages"], answer["text"], self.policy)
             if line:
                 said.append({"role": "agent", "text": line, "fact_line": True})
+            if self.citation_check is not None:
+                before = " ".join(m.get("text") or "" for m in state["messages"] if m.get("role") == "agent")
+                text, answer["check"] = self.citation_check.after(
+                    self.policy, state["messages"], answer["text"], f"{before} {line}"
+                )
+                if text:
+                    said.append({"role": "agent", "text": text, "fact_line": True, "checker_line": True})
         return {"messages": said, "usage": [{"model": turn.model, **asdict(turn.usage)}]}
 
     @staticmethod

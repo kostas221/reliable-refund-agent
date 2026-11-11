@@ -30,6 +30,7 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from sqlalchemy.exc import OperationalError
 
 from refund_agent import db as database
+from refund_agent.agent.checker import CitationCheck
 from refund_agent.agent.costs import Budget
 from refund_agent.agent.model import ModelAdapter, RecordingAdapter
 from refund_agent.evaluation.customers import SimulatedCustomer
@@ -168,8 +169,11 @@ def run_try(
     policy: Policy,
     configuration: Configuration = "A",
     label: str = "",
+    checker: ModelAdapter | None = None,
 ) -> Outcome:
-    """Plays the try and keeps its evidence. label: what tells this try's database apart within the batch."""
+    """Plays the try and keeps its evidence. label: what tells this try's database apart within the batch. checker:
+    the citation check's model (agent/checker.py), its every request kept in checker-requests.jsonl; none, no check."""
+    check = None if checker is None else CitationCheck(RecordingAdapter(checker, folder / "checker-requests.jsonl"))
     run = batch.database_for(f"{label}{scenario.id}_{attempt}")
     before, attempts_before, uncertain_before = dict(budget.by_role), budget.requests, budget.uncertain_usd
     write_json(folder / "started.json", {"scenario": scenario.id, "try": attempt, "database": run})
@@ -187,6 +191,7 @@ def run_try(
                 checkpointer=PostgresSaver(connection),
                 policy=policy,
                 configuration=configuration,
+                citation_check=check,
             )  # judged before the database is dropped, even when the budget stopped the run
     except Exception as error:  # not the agent's or the simulator's failure, which the runner records
         crash = f"{type(error).__name__}: {error}"

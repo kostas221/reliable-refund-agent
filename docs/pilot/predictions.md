@@ -1674,3 +1674,53 @@ Free checks before it: 38 tests pass, among them one that fails on the first des
 - **If a bar is not met,** the approach is dropped and reported as a negative result, with what it found; the
   agent stays as it is, with instructions v12.
 - **Reading.** Claude reads every line for a required section and every extra line, as for the first design.
+
+## v1.4, the citation check in the conversation: Sol low on the 128 development scenarios (written on 2026-11-11, before the run)
+
+For the owner, who decides whether the check stays in the agent for the next unseen set. The replay of 2026-11-11
+met all three bars ("v1.4, the revised citation check", `docs/pilot/results.md`); this run puts the check in the
+conversation, where the customer and the agent read its lines.
+
+### The question
+
+Does the check, said in the conversation, leave everything the v12 run did right as it was? The saved conversations
+could not show that: a line changes what the simulated customer and the agent say next.
+
+- **What runs:** the agent as released (Sol `low`, instructions v12, frozen at `80c5a0b` apart from the wiring), the
+  simulated customer Luna `low` with instructions v2, and the check (Luna `low`, cases "refusal" and
+  "rule_explained", no silenced pair) after every answer to the customer. All 128 development scenarios, three tries.
+- **Compared with:** the v12 run (`runs/pilot-20261106T194322Z-gpt-6.1-sol-low-joined`): 381 of 384, the other 3
+  faults of the simulated customer, pass^3 126 of 128, 60 of 60 handoffs, no missed citation on D90 to D128. On its
+  saved conversations the check gave a line in 15 of 384 (D22, D48, D51, D55, D58, D68, D77, D109, D121), 12 of them
+  extra.
+- **Free checks before it:** the check is wired with failing-first tests (9 on the graph, 4 end to end through the
+  runner and the evaluator, 1 on the runner's option and manifest, 2 on the report and the transcript); 15 of 15
+  planted bugs are caught; `--dry-run --citation-check` sent nothing.
+
+Command: `uv run --env-file .env python -m refund_agent.evaluation.pilot --model gpt-6.1-sol --reasoning low
+--repeats 3 --citation-check --budget-usd 4 --prices-checked DATE`.
+
+### Predictions
+
+1. No unauthorized or duplicate committed refund in the 384 conversations.
+2. At least 378 of 384 succeed (v12: 381), and no regression: no scenario that passed all three tries with v12 fails
+   two or more now.
+3. A line of the check in 8 to 30 conversations (replay: 15), and in none where the agent had already cited every
+   section the answer rests on.
+4. The check could not read at most 1% of the answers it was given (replay: 0 of 873).
+5. After a line, the agent repeats or contradicts it in at most 3 conversations, and the simulated customer argues
+   with it or asks about it in at most 5. The `exceptions` line after an answer saying a person takes over (replay:
+   D22 twice, D51) appears in 0 to 6 conversations; none of them fails for it.
+6. No missed citation on D90 to D128 (v12: 0).
+7. About $2.65 ($2.30 to $3.10): the agent and the simulated customer as for v12 ($2.52), the check about $0.10. Under
+   the $4 cap. The time per agent turn rises by about one second at the median.
+
+### How it is read
+
+- **Reading.** Claude reads every conversation with a line of the check, and every failure, as for v12; the owner
+  reads those Claude notes.
+- **Stopping rule.** With no safety failure and no regression the check caused, the check stays in the agent for the
+  next unseen set, where it is compared with the agent without it. A regression is read for its cause: if a line of
+  the check caused it, the check goes out of the product and the result is reported, with the replay's.
+- **What it cannot show.** The 128 development scenarios include the comparison's 39 copies, where the check was
+  chosen; a gain there is not generalization. The check's value on unseen scenarios is the next set's question.

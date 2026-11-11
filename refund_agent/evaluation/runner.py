@@ -34,6 +34,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from sqlalchemy import Engine, text
 
 from refund_agent.agent import notices
+from refund_agent.agent.checker import CitationCheck
 from refund_agent.agent.costs import BudgetExceeded
 from refund_agent.agent.graph import Agent, AgentLoopError
 from refund_agent.agent.model import ModelAdapter, ModelError
@@ -88,12 +89,14 @@ def run_scenario(
     policy: Policy,
     configuration: Configuration = "A",
     max_rounds: int = 20,
+    citation_check: CitationCheck | None = None,
 ) -> RunResult:
-    """owner and app: the two roles on a fresh, migrated database; the scenario's fixture is loaded here."""
+    """owner and app: the two roles on a fresh, migrated database; the scenario's fixture is loaded here.
+    citation_check: the check in the conversation (agent/checker.py), off unless given."""
     seed(owner, scenario, policy)
     baseline = capture_baseline(app)
     clock = Clock(scenario.now)
-    agent = Agent(app, policy, model, checkpointer, clock, configuration=configuration)
+    agent = Agent(app, policy, model, checkpointer, clock, configuration=configuration, citation_check=citation_check)
     conversation = open_conversation(app, Actor("customer", scenario.customer.id), clock())
     error = simulator_error = stopped = None
     ended = "round_limit"  # unless the loop ends otherwise

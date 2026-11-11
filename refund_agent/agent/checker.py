@@ -35,7 +35,8 @@ import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from refund_agent.agent.model import ModelAdapter, Usage
+from refund_agent.agent.costs import BudgetExceeded
+from refund_agent.agent.model import ModelAdapter, ModelError, Usage
 from refund_agent.policy import Policy
 
 REPORT_TOOL = "report_sections"
@@ -243,3 +244,25 @@ def lines(
         sentence = statements[section_id].get(case) or statements[section_id]["*"]
         due.append((section_id, f"{sentence} ({citation})."))
     return due
+
+
+@dataclass(frozen=True)
+class CitationCheck:
+    """The check in the conversation (agent/graph.py; plan change log, 2026-11-11): after each answer to the customer,
+    the lines due are said as the backend's own message. Off unless given to the agent: the runners turn it on with
+    `--citation-check`. silent: pairs that say no line; none in the version measured on 2026-11-11."""
+
+    model: ModelAdapter
+    silent: frozenset[tuple[str, str]] = frozenset()
+
+    def after(self, policy: Policy, history: Sequence[dict], answer: str, said_before: str) -> tuple[str, dict]:
+        """The text to say after the answer ("" for none), and the record kept on the answer: the sections it rests
+        on, the sections of the lines said, and why no report could be read. A provider failure or a stop of the
+        budget adds no line and stops nothing; the record says so, and the agent's next request meets the same stop."""
+        try:
+            report = check(self.model, policy, history, answer)
+        except (ModelError, BudgetExceeded) as failure:
+            return "", {"cases": {}, "lines": [], "problem": f"{type(failure).__name__}: {failure}"}
+        due = lines(policy, report, answer, said_before, self.silent)
+        record = {"cases": report.cases, "lines": [section for section, _ in due], "problem": report.problem}
+        return " ".join(sentence for _, sentence in due), record

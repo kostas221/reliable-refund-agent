@@ -80,3 +80,22 @@ def test_an_assessment_shows_its_outcome_and_the_units_it_judged(tmp_path):
     summary = next(line for line in shown.splitlines() if line.startswith("- `assess_refund` answered"))
     assert '"outcome": "refused"' in summary
     assert '"units": {"d06-o1-u1": {"received_back": false, "refunded": false}}' in summary
+
+
+def test_the_backends_own_lines_are_marked_for_the_reader(tmp_path):
+    # The customer reads them as the agent's; the reader must not credit them to the model (plan change log,
+    # 2026-11-11: the citation check's line, and the fact line before it).
+    messages = [
+        {"role": "agent", "text": "I can't send it to a new card."},
+        {"role": "agent", "text": "Each unit is refunded once (refund-policy/v2/remaining).", "fact_line": True},
+        {
+            "role": "agent",
+            "text": "A refund goes only to the order's original payment (refund-policy/v2/payment).",
+            "fact_line": True,
+            "checker_line": True,
+        },
+    ]
+    shown = render_run(run_folder(tmp_path, "D24", messages))
+    assert "**Agent:** I can't send it to a new card." in shown
+    assert "**Backend, fact line:** Each unit is refunded once" in shown
+    assert "**Backend, citation check:** A refund goes only" in shown
