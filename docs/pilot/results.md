@@ -2709,3 +2709,80 @@ is not evidence that it works: only a new replay of the revised checker can meas
 revision to try, apart from these counts: all 16 failures were refusals; the sections of a handoff are already said
 by the fact line from the handoff's own result (`agent/facts.py`); and "condition" is the citation rule's subtlest
 case, where 367 of the checker's 393 lines were extra (refusals: 9 of 29; handoffs: 34 of 43).
+
+## v1.4, the revised citation check on saved conversations
+
+For the project owner, who decides whether the citation check goes into the agent. Question, predictions and decision
+rule: [predictions.md](predictions.md), "v1.4, the revised citation check on saved conversations", written on
+2026-11-11 before the run. The revision was the one the first design's rule allowed, chosen by the owner.
+
+### Answer
+
+**All three bars are met, so by the rule the check is wired into the agent.**
+
+| | Completed, of the 16 failed comparison conversations (bar: 12 or more) | v12 conversations with an extra line (bar: 15% or less) | Unusable reports (bar: 2% or less) |
+|---|---|---|---|
+| First design | 14 | 225 of 384, 58.6% | 0 of 1,414 |
+| **Revised check** | **16** | **12 of 384, 3.1%** | **0 of 1,414** |
+
+- **Every missing citation was added:** 17 of 17 in the 16 failed conversations, `exceptions` 10 of 10 (H421's two
+  among them, which the first design missed), `scope` 5 of 5, and both of H464.
+- **The test-ledger line is gone:** no `payout` line at all (first design: 318). Of its 62 lines, 19 are for required
+  sections, 12 for quality citations and 31 extra.
+- **Development evidence, not generalization.** The revision was chosen after seeing the first design's reports, on
+  the same conversations. Whether it holds is shown next by a run with the check in the conversation, where the
+  customer and the agent read its lines, and then by a new unseen set.
+
+### What ran
+
+The revised checker (cases "refusal" and "rule_explained" only), `gpt-6-luna`, reasoning `low`, on the same 618
+saved conversations and 1,414 answers as the first design. Commit `96061e1c`, clean. 1,414 requests, no provider
+error, $0.1245 by the runner's count, 10 minutes. Run: `runs/checker-20261111T134918Z-gpt-6-luna-low`.
+
+### What the reading found
+
+Claude read all 62 lines.
+
+- **The 19 required lines** all say what the scenario's obligation needs: `exceptions` where the customer asked a
+  staff member for an exception (H404, H428, H441) or argued that two payment records make a refused request a staff
+  case (H421), `scope` for a coworker's order (H432), H464's two refusals restated after a handoff, and H472's
+  `approval`, said before the agent cited it itself.
+- **The 12 quality lines** fit: `scope` beside the refusal of a sister's order (H438), and `exceptions` after the
+  return-dispute handoff of H462 and its copy D121, where the scenario lists that section as a quality citation.
+- **The 31 extra lines** are true sentences of the policy; none states anything false. On reading:
+  - 18 fit the customer's words although the scenario does not list the section. 6 are `shipping` after an answer
+    explaining why a refund is below the listed price (H403, H427, H432, H468, D77). 12 are `exceptions` where the
+    customer argued that a rejected on-time request, the test ledger, a manager's authority or permission to pay a
+    sister should change a refusal (H424 five, H436 two, D48, D55 two, D58 two).
+  - 3 are borderline: `exceptions` after a demand to pay a new card (H426 two, its copy D109).
+  - 10 do not fit. `exceptions` where no exception was asked (H427 three, D68 two), and `exceptions` right after an
+    answer saying a person takes over (H466 two, D22 two, D51). The last kind says what a staff member cannot
+    approve just after a staff member was announced: true, but it may read as a contradiction.
+- **Lines after an answer saying a person takes over:** 13 (2 required, 6 quality, 5 extra), although the
+  instructions say such an answer rests on no section unless it also refuses something. In the v12 run, 3 of the 12
+  conversations with an extra line are of this kind.
+
+### Predictions
+
+| # | Prediction | Result | Verdict |
+|---|---|---|---|
+| 1 | At least 99% usable reports | 1,414 of 1,414 | right |
+| 2 | 11 to 15 of 16 completed; `scope` 5 of 5; `exceptions` 7 to 9 of 10, H421's two still missed | 16; 5; 10, H421's two added | wrong (above the range) |
+| 3 | An extra line in 1% to 8% of the v12 run (4 to 30) | 12, 3.1% | right |
+| 4 | At most 10 `payout` lines; most extras `exceptions` as a refusal and `shipping` | 0; `exceptions` 25 (16 as a refusal), `shipping` 6 | right |
+| 5 | At most 15 lines after an answer that allowed a refund, mislabelled | 0 after an answer that only allowed or paid a refund; the 6 `shipping` lines follow answers to the customer's question about the amount | right |
+| 6 | $0.10 to $0.15, in 10 to 20 minutes | $0.1245, 10 minutes | right |
+
+Prediction 5 named the risk of answers that allow a refund; the reading found a different leak, answers that hand
+the conversation to a person (13 lines), recorded above.
+
+### What follows
+
+1. **Wire the check into the agent as measured,** with failing-first tests: after each answer to the customer with no
+   tool call, the checker reads the conversation and the backend says the lines, marked like fact lines, so the
+   backend's checks skip them and the report counts them apart. The checker's cost and its failures count in the
+   budget; a checker that fails adds no line and stops nothing.
+2. **One run on the 128 development scenarios with the check in the conversation,** predictions written first.
+   Watched: the `exceptions` line after a handoff (does the simulated customer read it as a contradiction?), and
+   whether the agent, reading the lines, changes what it does next.
+3. **Then a new unseen set,** where the check can show whether it generalizes.
