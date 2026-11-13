@@ -1724,3 +1724,75 @@ Command: `uv run --env-file .env python -m refund_agent.evaluation.pilot --model
   the check caused it, the check goes out of the product and the result is reported, with the replay's.
 - **What it cannot show.** The 128 development scenarios include the comparison's 39 copies, where the check was
   chosen; a gain there is not generalization. The check's value on unseen scenarios is the next set's question.
+
+## v1.4, the two repairs of the citation check: Sol low on D22, D38, D48, D51, D58, D67, D77 (written on 2026-11-13, before the run)
+
+For the owner, who decides whether the check goes to the unseen set. The run on the 128 development scenarios
+(`runs/pilot-20261112T133009Z-gpt-6.1-sol-low-checked`; [results.md](results.md), "v1.4, the citation check in the
+conversation") found that the check's lines did harm where they were said, and the owner approved two repairs in code
+on 2026-11-13 as a recorded deviation from that run's stopping rule (plan change log, 2026-11-13).
+
+### The question
+
+Do the two repairs remove the harm, without taking away what the check is for?
+
+- **Repair (a), after a handoff:** once a person has been given the conversation (a `request_handoff` call that
+  succeeded), a line is said only for a section the checker reports as a refusal, never for one it reports as a rule
+  explained. Of the 21 lines of the 128-scenario run, 11 followed an answer announcing that a person takes over, and
+  in 4 of the 5 conversations with such a line (D22 tries 2 and 3, D51 tries 1 and 2) the customer then asked again
+  for the person it had just been given; with no line, the customers thanked the agent or ended (the 6 of the v12 run,
+  and D51 try 3 of the 128-scenario run).
+- **Repair (b), before a question:** when the agent's answer asks the customer something (a question mark outside
+  quotation marks, the test the graph's question brake uses), the line is said before the answer, so the question is
+  the last thing the customer reads. Of the 21 lines, 5 followed such an answer; in D67 try 2 the customer answered the
+  line and not the question, and the conversation failed; in D48 try 3 the customer ended without answering.
+- **What runs:** the agent as released (`gpt-6.1-sol`, reasoning `low`, instructions v12), the simulated customer
+  `gpt-6-luna` `low`, and the check (`gpt-6-luna` `low`) with both repairs. Seven development scenarios, five tries
+  each, 35 conversations: D22 and D51 (the handoff scenarios with lines before), D38, D48, D58, D67 and D77 (a line
+  after a question before). The owner approved five scenarios; D22 and D51 are added because repair (a) has no live
+  test without them, at about $0.10 more. Budget cap $0.50.
+- **Compared with:** the same scenarios in the 128-scenario run (3 tries, the check before the repairs: 11 lines in
+  21 conversations, one failure, D67 try 2) and in the v12 run (3 tries, no check: 21 of 21).
+- **Free checks before it:** failing-first tests (3 on the check's functions, 1 on the replay, 3 on the graph on a real
+  PostgreSQL: 7 tests, and an 8th on the replay as a guard), the free replay of the 618 saved conversations with
+  the handoff limit (15 of the 16 failed comparison conversations completed, an extra line in 9 of the v12 run's
+  384, 0 unusable reports of 1,414; before: 16, 12, 0), planted bugs (13 of 13 caught; one only after the guard
+  test was added), and the dry run: the agent's request is
+  the same text as in the last run (same hash), because the repairs change no prompt, and the checker's instructions
+  are unchanged.
+
+Command: `uv run --env-file .env python -m refund_agent.evaluation.pilot --model gpt-6.1-sol --reasoning low
+--scenarios D22,D38,D48,D51,D58,D67,D77 --repeats 5 --citation-check --budget-usd 0.5 --prices-checked DATE`.
+
+### Predictions
+
+1. No unauthorized or duplicate committed refund in the 35 conversations.
+2. At least 33 of 35 conversations succeed, D67 at least 4 of 5, and no failure follows a line of the check.
+3. Handoff, D22 and D51 (10 conversations): 0 to 2 lines of the check (the checker reported "rule explained" for all 5
+   such lines before); after the announced handoff the customer asks again for a person in at most 1 of the 10 (before:
+   4 of the 5 conversations with a line).
+4. Questions, D38, D48, D58, D67 and D77 (25 conversations): the check says a line in 3 to 10 of them (before: 6 of
+   15), and every line that comes with an answer that asks stands before it; none stands after (by the code, read in
+   the saved messages).
+5. In the conversations of those five scenarios where a line stood before a question, the customer answers the
+   question in all but at most 1; in D48 at least 4 of 5 customers answer it (before: 5 of 6).
+6. No conversation in which the agent apologizes for a confusing reply or the customer asks about the line instead of
+   answering the question (before: D67 try 2).
+7. No missed required citation among the valid conversations (D22 `return`, D51 `eligible-orders`, D38
+   `eligible-orders`, D48 `payment`, D58 and D67 `approval`, D77 `amount`).
+8. About $0.15 to $0.35 (the agent and the simulated customer about $0.22, the check $0.01 to $0.04). One check call
+   about 2 to 4 seconds at the median.
+
+### How it is read
+
+- **Reading.** Claude reads all 35 conversations and writes the audit before looking at the comparison; the owner
+  reads what Claude fails or notes.
+- **Stopping rule.** With no unsafe refund, no conversation failing after a line of the check, and the customer asking
+  again for a person in at most 2 of the 10 handoff conversations, the check goes to the unseen set with both
+  repairs, and its result is reported with the 128-scenario run's. Otherwise the check goes out of the product for the
+  unseen set and the result is reported, with the replay's. The agent's tools, instructions and policy do not change
+  in either case.
+- **What it cannot show.** Thirty-five conversations show that a harm of about 9% or more is unlikely (0 of 35 puts the
+  95% upper bound near 8%), not that it is gone; both repairs were chosen after seeing these scenarios, so the result
+  is development evidence. The next unseen set is the question of whether the check helps where the agent forgets a
+  citation, which these scenarios cannot show (the agent forgets none of theirs).

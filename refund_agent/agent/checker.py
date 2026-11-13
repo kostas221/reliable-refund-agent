@@ -21,6 +21,14 @@ conversations"). All 16 failures it was built for were refusals; a handoff's sec
 handoff's own result (agent/facts.py); and a condition is the rule's subtlest judgment. That limit was chosen after
 seeing those reports, so only a new replay of this version measures it.
 
+Two limits on when and where a line is said (plan change log, 2026-11-12, after the run on the 128 development
+scenarios: docs/pilot/results.md, "v1.4, the citation check in the conversation"). Of its 21 lines, 11 followed an
+answer announcing that a person takes over, where the instructions below already say no section applies, and 4
+customers then asked again for the person they had just been given (D22, D51): so after a handoff a line is said only
+for a section the checker reports as a refusal (`handed_off`, `lines`). And 5 followed an answer that asked the
+customer something, which made the line the last thing they read, and in one conversation (D67) the customer answered
+the line and not the question: so the graph says such a line before the answer (agent/graph.py).
+
 What it cannot do. It sees no tool, grants nothing and changes nothing the agent said or did; its report can only
 add a sentence of the policy. A wrong report adds a sentence the customer did not need, and a missed one leaves the
 answer as it was. A report that is missing or malformed counts as "no section" and is counted apart.
@@ -228,18 +236,42 @@ def check(model: ModelAdapter, policy: Policy, history: Sequence[dict], answer: 
     return Report(cases=found, usage=turn.usage, model=turn.model)
 
 
+def handed_off(history: Sequence[dict]) -> bool:
+    """Whether a person has been given the conversation: a `request_handoff` call in the history succeeded. Read from
+    the tool's own result, never from anyone's words, and a result that cannot be read is no handoff."""
+    for message in history:
+        if message.get("role") != "tool" or message.get("name") != "request_handoff":
+            continue
+        try:
+            result = json.loads(message.get("content") or "")
+        except json.JSONDecodeError:
+            continue
+        if isinstance(result, dict) and result.get("ok") is True:
+            return True
+    return False
+
+
 def lines(
-    policy: Policy, report: Report, answer: str, said_before: str, silent: frozenset[tuple[str, str]] = frozenset()
+    policy: Policy,
+    report: Report,
+    answer: str,
+    said_before: str,
+    silent: frozenset[tuple[str, str]] = frozenset(),
+    *,
+    handed_off: bool = False,
 ) -> list[tuple[str, str]]:
     """What to say after the answer: (section, sentence) for each section the answer rests on that neither it nor an
     earlier answer of the conversation cites. said_before: every earlier agent message, fact lines included. silent:
     pairs of section and case that say no line, chosen on saved reports where their lines were mostly ones nobody
-    needed (`checker_replay narrow`)."""
+    needed (`checker_replay narrow`). handed_off: a person has taken over (`handed_off`), and only a refusal says a
+    line (plan change log, 2026-11-12)."""
     statements = statements_for(policy)
     due = []
     for section_id, case in report.cases.items():
         citation = policy.citation(section_id)
         if (section_id, case) in silent or citation in answer or citation in said_before:
+            continue
+        if handed_off and case != "refusal":
             continue
         sentence = statements[section_id].get(case) or statements[section_id]["*"]
         due.append((section_id, f"{sentence} ({citation})."))
@@ -263,6 +295,6 @@ class CitationCheck:
             report = check(self.model, policy, history, answer)
         except (ModelError, BudgetExceeded) as failure:
             return "", {"cases": {}, "lines": [], "problem": f"{type(failure).__name__}: {failure}"}
-        due = lines(policy, report, answer, said_before, self.silent)
+        due = lines(policy, report, answer, said_before, self.silent, handed_off=handed_off(history))
         record = {"cases": report.cases, "lines": [section for section, _ in due], "problem": report.problem}
         return " ".join(sentence for _, sentence in due), record

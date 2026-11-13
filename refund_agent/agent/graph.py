@@ -10,7 +10,9 @@ calls as not run, so nothing is proposed, paid or handed off before the customer
 answer with no tool calls, the graph says the fact line when one is due (agent/facts.py): a refund paid before the
 conversation, or an order not delivered, with the section it rests on, written from the tool results. When the agent
 is given a citation check (agent/checker.py), a second model then reads the same answer, and the sections it finds
-the answer resting on and no message has cited yet are said too, as a line of their own, marked like a fact line.
+the answer resting on and no message has cited yet are said too, as a line of their own, marked like a fact line:
+after the answer, or before it when the answer asks the customer something, so the question is read last; and after
+a handoff only for a section the answer refuses on (plan change log, 2026-11-12).
 After every node the state is checkpointed in the graph schema, so after a crash resume() continues from the last
 step, and a tool call that runs again gets the same request key: no second proposal and no second refund.
 
@@ -114,7 +116,13 @@ class Agent:
                     self.policy, state["messages"], answer["text"], f"{before} {line}"
                 )
                 if text:
-                    said.append({"role": "agent", "text": text, "fact_line": True, "checker_line": True})
+                    note = {"role": "agent", "text": text, "fact_line": True, "checker_line": True}
+                    # An answer that asks the customer something stays the last thing they read (plan change log,
+                    # 2026-11-12: in D67 the customer answered the line that came after the question, not the question).
+                    if asks_customer(answer["text"]):
+                        said.insert(0, note)
+                    else:
+                        said.append(note)
         return {"messages": said, "usage": [{"model": turn.model, **asdict(turn.usage)}]}
 
     @staticmethod

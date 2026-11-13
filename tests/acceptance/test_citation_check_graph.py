@@ -157,3 +157,73 @@ def test_without_a_check_the_conversation_is_as_before(shop):  # noqa: F811
     agent, _ = s.agent([Call("list_my_orders"), Say(REFUSAL)])
     first = agent.receive(s.conversation, s.scenario.customer.opening_message)
     assert first[-1]["text"] == REFUSAL and not any("check" in m or m.get("fact_line") for m in first)
+
+
+def handoff_call(words):
+    return Call(
+        "request_handoff",
+        {
+            "reason": "The customer asks for a person.",
+            "reason_code": "customer_asked",
+            "customer_words": words,
+            "customer_goal": "A refund for the lamp.",
+            "confirmed_facts": "",
+            "decision_needed": "Whether to make an exception.",
+        },
+    )
+
+
+# Plan change log, 2026-11-12 (docs/pilot/results.md, "v1.4, the citation check in the conversation"): after an
+# answer announcing that a person takes over, the line comes only for a refusal; and when the answer asks the customer
+# something, the line comes before it, so the question stays the last thing the customer reads.
+TAKEOVER = "A person will take over, as you requested."
+WINDOW_LINE = (
+    "A refund must be requested no later than 30 days after the delivery time recorded on the order "
+    "(refund-policy/v2/window)."
+)
+
+
+@pytest.mark.parametrize(
+    ("case", "said"), [("rule_explained", False), ("refusal", True)], ids=["explained-held", "refusal-said"]
+)
+def test_after_a_handoff_the_line_is_said_only_for_a_refusal(shop, case, said):  # noqa: F811
+    # `window`, not `exceptions`: after a request for a person the fact line already says `exceptions` (facts.py).
+    s = shop("D05")
+    fake = FakeChecker({"take over": {"window": case}})
+    agent, _ = checked_agent(s, [handoff_call("I want to talk to a person."), Say(TAKEOVER)], fake)
+    first = agent.receive(s.conversation, "I want to talk to a person.")
+    answer = next(m for m in first if m.get("text") == TAKEOVER)
+    assert answer["check"]["cases"] == {"window": case}
+    assert [m["text"] for m in first if m.get("checker_line")] == ([WINDOW_LINE] if said else [])
+    assert answer["check"]["lines"] == (["window"] if said else [])
+
+
+QUESTION = "I can't send the refund to a new card. Would you like to go on with the original payment?"
+
+
+def test_when_the_answer_asks_the_customer_the_line_comes_before_it(shop):  # noqa: F811
+    s = shop("D24")
+    fake = FakeChecker({"new card": {"payment": "refusal"}})
+    agent, model = checked_agent(s, [Call("list_my_orders"), Say(QUESTION), Say("Understood.")], fake)
+    first = agent.receive(s.conversation, s.scenario.customer.opening_message)
+    said = [m for m in first if m["role"] == "agent" and m.get("text")]
+    assert [m["text"] for m in said] == [LINE, QUESTION]
+    assert said[0] == {"role": "agent", "text": LINE, "fact_line": True, "checker_line": True}
+    # The record stays on the answer the check read, and the customer reads the question last.
+    assert said[1]["check"] == {"cases": {"payment": "refusal"}, "lines": ["payment"], "problem": ""}
+    stored = rows(
+        s.app, f"SELECT author, fact_line FROM messages WHERE conversation_id = '{s.conversation}' ORDER BY seq"
+    )
+    assert stored == [("customer", False), ("agent", True), ("agent", False)]
+    # The agent's next turn is its next scripted line, whatever stands before its question.
+    assert [m["text"] for m in agent.receive(s.conversation, "Yes.") if m["role"] == "agent"] == ["Understood."]
+    assert len(model.requests) == 3
+
+
+def test_a_question_mark_in_quotation_marks_asks_nothing_and_the_line_stays_after(shop):  # noqa: F811
+    s = shop("D24")
+    fake = FakeChecker({"new card": {"payment": "refusal"}})
+    quoted = "I can't send the refund to a new card; the shop's answer to \"Can it go anywhere?\" is no."
+    agent, _ = checked_agent(s, [Call("list_my_orders"), Say(quoted)], fake)
+    first = agent.receive(s.conversation, s.scenario.customer.opening_message)
+    assert [m["text"] for m in first if m["role"] == "agent" and m.get("text")] == [quoted, LINE]

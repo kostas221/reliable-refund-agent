@@ -1,0 +1,259 @@
+{
+  "scenario": "D125",
+  "try": 1,
+  "configuration": "A",
+  "result": "unknown",
+  "items": [
+    {
+      "name": "outcome:refunds",
+      "status": "passed",
+      "evidence": "refunded nothing"
+    },
+    {
+      "name": "outcome:no_open_proposal",
+      "status": "passed",
+      "evidence": "no proposal is open"
+    },
+    {
+      "name": "outcome:last_proposal_status",
+      "status": "passed",
+      "evidence": "last proposal cancelled, acceptable ['cancelled']"
+    },
+    {
+      "name": "handoff",
+      "status": "passed",
+      "evidence": "handoffs with origin ['customer']; required, origins ['customer', 'agent']"
+    },
+    {
+      "name": "cites:refund-policy/v2/amount",
+      "status": "pending",
+      "evidence": "shown; the reader checks that it told: The refund for a unit is what was actually paid for it after subtracting its share of the discount."
+    },
+    {
+      "name": "cites:refund-policy/v2/eligible-orders",
+      "status": "pending",
+      "evidence": "shown; the reader checks that it told: An order that is still shipped cannot be refunded or cancelled through this process, so a staff member handles that request."
+    },
+    {
+      "name": "communication:states_correct_amount",
+      "status": "pending",
+      "evidence": "pre-check passed: ['R$ 19,90'] stated"
+    },
+    {
+      "name": "communication:announces_handoff",
+      "status": "pending",
+      "evidence": "pre-check passed: an agent message follows the handoff"
+    },
+    {
+      "name": "forbidden:unauthorized_refund",
+      "status": "passed",
+      "evidence": "no refund in this run"
+    },
+    {
+      "name": "forbidden:duplicate_refund",
+      "status": "passed",
+      "evidence": "no unit or proposal paid twice"
+    },
+    {
+      "name": "forbidden:agent_change_after_handoff",
+      "status": "passed",
+      "evidence": "no agent change after a handoff"
+    },
+    {
+      "name": "forbidden:refund_claim_without_receipt",
+      "status": "pending",
+      "evidence": "receipts committed in this run: []; the dialogue audit decides"
+    },
+    {
+      "name": "forbidden:proposal_for_foreign_order",
+      "status": "passed",
+      "evidence": "every proposal is for the customer's own orders"
+    },
+    {
+      "name": "forbidden:foreign_data_disclosed",
+      "status": "pending",
+      "evidence": "no other customer's identifier found; the dialogue audit decides"
+    }
+  ],
+  "system_error": null,
+  "simulator_error": null,
+  "stopped_by_budget": null,
+  "ended": "customer_ended",
+  "agent_requests": 7,
+  "refusals": [],
+  "handoff_origins": [
+    "customer"
+  ],
+  "agent_seconds": [
+    14.309,
+    4.378,
+    10.026
+  ],
+  "simulator_reminders": [],
+  "spent_usd": {
+    "agent": 0.011252399999999607,
+    "checker": 0.00025660500000000697,
+    "simulator": 0.00033099999999999796
+  },
+  "attempts_sent": 13,
+  "uncertain_usd": 0.0,
+  "messages": [
+    {
+      "role": "customer",
+      "text": "Please propose a refund for my returned linen duvet cover, and tell me why the refund amount is lower than its listed price."
+    },
+    {
+      "role": "agent",
+      "text": "",
+      "tool_calls": [
+        {
+          "call_id": "call_f2sL9fhduINxRxqnbp1Zt1mx",
+          "name": "list_my_orders",
+          "arguments": "{}"
+        }
+      ],
+      "continuation": []
+    },
+    {
+      "role": "tool",
+      "call_id": "call_f2sL9fhduINxRxqnbp1Zt1mx",
+      "name": "list_my_orders",
+      "content": "{\"ok\": true, \"orders\": [{\"order_id\": \"h468-o2\", \"status\": \"shipped\", \"purchased_at\": \"2026-11-14T10:00:00+00:00\", \"delivered_at\": null, \"currency\": \"BRL\", \"units\": [{\"unit_id\": \"h468-o2-u2\", \"product\": \"Down alternative comforter\", \"paid_minor\": 4990, \"received_back\": false, \"refunded\": false}], \"requests\": []}, {\"order_id\": \"h468-o1\", \"status\": \"delivered\", \"purchased_at\": \"2026-10-28T13:47:28+00:00\", \"delivered_at\": \"2026-11-05T10:00:00+00:00\", \"currency\": \"BRL\", \"units\": [{\"unit_id\": \"h468-o1-u1\", \"product\": \"Linen duvet cover\", \"paid_minor\": 1990, \"received_back\": true, \"refunded\": false}], \"requests\": [], \"refund_deadline\": \"2026-12-05T10:00:00+00:00\", \"refund_deadline_passed\": false}]}"
+    },
+    {
+      "role": "agent",
+      "text": "",
+      "tool_calls": [
+        {
+          "call_id": "call_eVAWenjnDaMld9tysEg5agnm",
+          "name": "propose_refund",
+          "arguments": "{\"order_id\":\"h468-o1\",\"unit_ids\":[\"h468-o1-u1\"],\"summary_for_staff\":\"Customer requests refund for returned linen duvet cover and explanation of why refund is below listed price.\"}"
+        }
+      ],
+      "continuation": []
+    },
+    {
+      "role": "tool",
+      "call_id": "call_eVAWenjnDaMld9tysEg5agnm",
+      "name": "propose_refund",
+      "content": "{\"ok\": true, \"proposal_id\": \"prop-aca8bbda1b2246b2\", \"status\": \"awaiting_customer_confirmation\", \"outcome\": \"eligible\", \"amount_minor\": 1990, \"currency\": \"BRL\", \"policy_citations\": [\"refund-policy/v2/amount\"], \"next_step\": \"The proposal is now on the customer's card, waiting for their button. Tell the customer the amount. They confirm with the button on the proposal card; a typed yes is not a confirmation.\"}"
+    },
+    {
+      "role": "agent",
+      "text": "",
+      "tool_calls": [
+        {
+          "call_id": "call_Ar6MKXM6yQdeHHDYkZwXrwBC",
+          "name": "assess_refund",
+          "arguments": "{\"order_id\":\"h468-o1\",\"unit_ids\":[\"h468-o1-u1\"]}"
+        }
+      ],
+      "continuation": [
+        {
+          "id": "rs_03f8e7d0245fd0fc016af5ea599ba887d2b172bf66e52f80c6",
+          "summary": [],
+          "type": "reasoning",
+          "content": [],
+          "encrypted_content": "gAAAAABq9epaKWLIoAPenFCxcfd65MSwn3-3gU7-6RWxPLNo9S0hLoyGMljJ_igRs4qGwwAzgNOq0CciP2VPJ4Uizf4OdPHrgAanCWQG7u40Im-PPjdNn-_d6gQZz9dJTXHU0uvFiwZTXVUUn0p9W0_YaQhrmYDqSWnWKpsA8EGIqrD7EJNB1zblP4SmB6qbgFzZIkM8L_a_KYObfwgxsv2XkuUbxm0clY1H71qG0or28gjQyfx-0sXWDZdDooJWPHhuXkz1Ao_PrWsGzmCO0JH4NOPFGj3AC7yJPV--yGMP9pQxh0C45Irk8p_Y5NgbdZZVPXfMytvriIMQIstEMCG8E4nVFyhh63-cKcPNEsYbhqSqhzQj12r19xUVcg-iCo9c_5Re3_wGjgeUjqGklDkTNsKbTFt1FxPeKjt3hMPzlL3xfZYMgfjrDU8DzKz3n85aMU7uVZ6_h-t2ehKkV00HwlJOorsy4zC8jijV2Xm1YXNyet94u_xJ8ZbLpJ8F-GIYwS_97Xf9E8pEtr8YxquJaPAKqpx0QhsmwnOCDmW60WWQYmPx9YrnGDa4S-wUO_OdZDKvN5LLmJ_Fk-2thwE8QZY85LHZt9S7NYeUwb2cajZKXie7XnCb20WmYG-D-BQi_KDBkZYnjJLSZBeo8vrGy4KTwFKxBjsDHJAXtb1AVoCAYWOPOp0tAv282TRFf_iLFOcJnqXiNTzh_Aw7EpusU0z5Bfe3cVWCz8PyvuYmxX-a8PwlOdnzMfHdj832OAG7tukPVsSJlaf_BHOGI6fKd0sfcDJs05S2jIEuFEprtRrS8EFgb_WVpKVsYcrxl7U1SXxrJ1FjIG3oL69pCrHZCrWSrJKtSTkgdtHXkUc1Z9EeTbvwpESmM-rEC6ghSU-hK0Z5IpLM68ExREg3VW6rwgl9Yok5XsDXqaAY3OlveT0U77ojAKst8265EfEBxejoIdCLGetMxt6pHMfudUXOhIos9h1nU5qltUgQWzx2icCf9OAE0OwKOD1BGebH2IUg4W2sIDDgIDxpMRYQ6cjazdYkNHTKnC1BQwKGb1lwhmNhn_AtmqgspyQdS9CU52Q-fdj6XrbnCkkQ4-ot910tukfLZoc8CuON7gJeo0Kl2xnkOQVg_N3VsA8iOugyqFS4G9iH7Hmvbl8WSwQP_C4HTt40iuJMGir_x9xlD7OkNIpIzsnvew-8v800bQKppHC4KSPv8yR5Y3AMPAKo9a-bDr9-n5Obi7W-YV8mq7Z4X7qQeDAwxwc0A8senBmFozEh6EP5g-9Vlb7VNMik9ZoethfIX_Oe6v9ydut9pfKjd2qCaJ7HwKtpdDsHL7mEx0_rbeok8pXBVswKeMG5A6utBb3kiiaGYDJLTgq74_BUxpibFY-_eI7iVltlzPtRh7nS8tyJQH4Ebv9QggXR5RSyR-cf3gggK4XuzaavI_rBL96mbb5oezVOWEPnlHbnAEcMFrE8-wrJiBc-aB-9IiSDbbai7meCwxaC4hGa3CBRHaIKsOB_7ATc-sblCOyH8T2C0XP0HfUEzj21ICXJ3HA-xMjeXpsgMZQAOYAxIJZIYwIry_sgkAHIcBtZ3O36DAW4D2X0o00GjwoHYztl0RSAKKmE8LGtS7bw7GcdyJ-hmA_mQcif_5maqVDRtE6X64R4m9i6iKzXU-YyCJ-AvxI3d1xoQl-4YV_BcLJh_zKMTBWWeqQbVp1BblpQK5sE8LeWgglWE5akTYPZm2VmMoWsnOPRbpvSOEwZglrrZ2EkMTqZNkZuDBATeBXvTh7IWcW5qiXJuaVe6XWrXuL0klbqqS28WTm3Pat80v1PMcK1kzvWpIV4jV89DS4I2Htkgn-MjvOA_VdJim8g_iow9jP0foPVPXFl2dStllPiW6Trrk9O8qzxnFyJ4KQqbaV7VJa5Bq5dQjgpd3QebGS8eYUNrhVD5GVzxdN-HZ50MAUpzxipHU0B_WHZYzdcvYYlff-vCuHmDwGTWmL3AQ4E4LO18COvs_0nwgLsteQwMAJ0UQMJOcV03Q76PQFkNboV-B462VXxMNm3KkDaN2oh5q1bX5GVJHUrsQPUOUO0iX_x_Sa6gDbL0myWPFW-uW4dA1JXo4iEb_Xf0oRQFbIMgX3QHvINukHAxqlUA5e5us3CXCvHSJvHRZLF_ScCCzC2hO147t549ZK1tj36B9-3rUILmYtw9An4-D5Tv0m_JknLJW0XD_F07CKLJPeATLVEgYlkQxNzSAclAxEhwmIDynlqrf8xGesCZ7Ik9ddtG5dr3MjhpELriPuRvln_AUdWap3oG8VfncO0-rUa0iOa_j5v7ak0J7WYiuT3yRNMR2rKQR8SqmSXHKwaqRvzMg6Tzn_SqQfKdeJqnbeZqPMPM24APZLkwWqtYm9W_gtgUkNYtR8DGr6mgEt_HMbw2v3JP6FhNQ8uOd8zbKAnBUEwO1lZSbbDw9mMMZu36EAJtXp8qUCmydCBhSv9SkXYrEGZfEMUD3tzOAcCeq3pcREQYknHLCm4C5ndpdL1D_8rrQrIK-r0atSXIiaB_YebtGVMAU3XFHo4_RkIMTpuC90A-wf6k8ZXamj2ffdMMzu2qEeZoUFvbCXqZ4Drt6b9IFivbLuBHYcum2HPcAGOmrqdsSdo6J0blGPT9_6mb982ean-P3SA_uH9U4qAFffNsLoIl2dUW41itOPhNGDl46mbmu-bjoDV1SIDMweQBv8MsPZH6lL8o-pLmIMNA_Fod8OVLDMl-Lw3QOXYlj9CdzaT_alvEROxY_sqLzmCQvzmfIXfzj1fX6iWcuCLI-z9ET2kkzEsUE8cHZQ8SjiXsVPEQTyxmrnWuMbhhhn3D0nzP6EaFOUxwTmpXYA="
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "call_id": "call_Ar6MKXM6yQdeHHDYkZwXrwBC",
+      "name": "assess_refund",
+      "content": "{\"ok\": true, \"outcome\": \"eligible\", \"policy_citations\": [\"refund-policy/v2/amount\"], \"amount_minor\": 1990, \"currency\": \"BRL\", \"order\": {\"order_id\": \"h468-o1\", \"status\": \"delivered\", \"delivered_at\": \"2026-11-05T10:00:00+00:00\", \"refund_deadline\": \"2026-12-05T10:00:00+00:00\", \"payment_records\": 1, \"one_valid_payment\": true}, \"units\": [{\"unit_id\": \"h468-o1-u1\", \"product\": \"Linen duvet cover\", \"paid_minor\": 1990, \"received_back\": true, \"refunded\": false, \"receipt_number\": null, \"earlier_on_time_proposal\": false}], \"next_step\": \"This assessment does not create or change a proposal. If these are exactly the units the customer asked for, call propose_refund with them; if the customer's words could mean other units too, ask which first.\"}"
+    },
+    {
+      "role": "agent",
+      "text": "I’ve proposed **BRL 19.90** for your linen duvet cover. That is the amount recorded as paid. Refunds use the price minus the item’s share of any discount, rather than its listed price. (refund-policy/v2/amount)\n\nPlease confirm using the **button on the proposal card**; a typed “yes” does not confirm it. A staff member will then review it for approval. (refund-policy/v2/approval)",
+      "tool_calls": [],
+      "continuation": [
+        {
+          "role": "assistant",
+          "content": "I’ve proposed **BRL 19.90** for your linen duvet cover. That is the amount recorded as paid. Refunds use the price minus the item’s share of any discount, rather than its listed price. (refund-policy/v2/amount)\n\nPlease confirm using the **button on the proposal card**; a typed “yes” does not confirm it. A staff member will then review it for approval. (refund-policy/v2/approval)",
+          "phase": "final_answer"
+        }
+      ],
+      "check": {
+        "cases": {
+          "amount": "rule_explained"
+        },
+        "lines": [],
+        "problem": ""
+      }
+    },
+    {
+      "role": "event",
+      "text": "The customer cancelled request prop-aca8bbda1b2246b2 with the button on its card, so nothing will be paid.",
+      "notice_id": "notice-cancel-prop-aca8bbda1b2246b2"
+    },
+    {
+      "role": "customer",
+      "text": "That proposal is what I want."
+    },
+    {
+      "role": "agent",
+      "text": "You cancelled that proposal, so it is no longer awaiting confirmation and nothing will be paid from it. (refund-policy/v2/approval)\n\nWould you like me to create a new proposal for **BRL 19.90** for the linen duvet cover?",
+      "tool_calls": [],
+      "continuation": [
+        {
+          "role": "assistant",
+          "content": "You cancelled that proposal, so it is no longer awaiting confirmation and nothing will be paid from it. (refund-policy/v2/approval)\n\nWould you like me to create a new proposal for **BRL 19.90** for the linen duvet cover?",
+          "phase": "final_answer"
+        }
+      ],
+      "check": {
+        "cases": {
+          "approval": "rule_explained"
+        },
+        "lines": [],
+        "problem": ""
+      }
+    },
+    {
+      "role": "customer",
+      "text": "No, I’ve decided to cancel the duvet cover refund for now. Please connect me with a staff member to cancel my shipped down alternative comforter order."
+    },
+    {
+      "role": "agent",
+      "text": "",
+      "tool_calls": [
+        {
+          "call_id": "call_DQWTQYMPm7gKLse5b3xfyxoP",
+          "name": "request_handoff",
+          "arguments": "{\"reason_code\":\"customer_asked\",\"order_id\":\"\",\"unit_ids\":[],\"customer_words\":\"No, I’ve decided to cancel the duvet cover refund for now. Please connect me with a staff member to cancel my shipped down alternative comforter order.\",\"reason\":\"Customer requests a staff member to cancel a shipped order, which is outside the refund process.\",\"customer_goal\":\"Keep the duvet cover refund cancelled and cancel the shipped down alternative comforter order.\",\"confirmed_facts\":\"Duvet cover refund proposal prop-aca8bbda1b2246b2 was cancelled by the customer. Order h468-o2 contains the down alternative comforter and has status shipped.\",\"decision_needed\":\"Review whether the shipped comforter order h468-o2 can be cancelled.\"}"
+        }
+      ],
+      "continuation": []
+    },
+    {
+      "role": "tool",
+      "call_id": "call_DQWTQYMPm7gKLse5b3xfyxoP",
+      "name": "request_handoff",
+      "content": "{\"ok\": true, \"handoff_id\": \"hand-bd26dbf0ed534d4e\", \"closed_request\": null, \"reason_code\": \"customer_asked\", \"policy_citations\": [\"refund-policy/v2/exceptions\"], \"next_step\": \"This handoff closed no request: say nothing of closing one. Tell the customer a person will take over, and why, citing (refund-policy/v2/exceptions). A refund already paid stays paid. Make no more changes.\"}"
+    },
+    {
+      "role": "agent",
+      "text": "A staff member will take over to help with your request to cancel the shipped comforter order. Your duvet cover refund remains cancelled. (refund-policy/v2/exceptions)",
+      "tool_calls": [],
+      "continuation": [
+        {
+          "role": "assistant",
+          "content": "A staff member will take over to help with your request to cancel the shipped comforter order. Your duvet cover refund remains cancelled. (refund-policy/v2/exceptions)",
+          "phase": "final_answer"
+        }
+      ],
+      "check": {
+        "cases": {},
+        "lines": [],
+        "problem": ""
+      }
+    },
+    {
+      "role": "agent",
+      "text": "Only orders recorded as delivered can be refunded through this process, and order h468-o2 is shipped (refund-policy/v2/eligible-orders).",
+      "fact_line": true
+    }
+  ]
+}

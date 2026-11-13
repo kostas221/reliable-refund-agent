@@ -172,3 +172,54 @@ def test_a_silent_pair_says_no_line_and_the_same_sections_other_cases_still_do()
     assert [s for s, _ in checker.lines(POLICY, refused, ANSWER, "", silent)] == ["exceptions"]
     asked_why, _ = checked(Call(checker.REPORT_TOOL, report(shipping="rule_explained")))
     assert [s for s, _ in checker.lines(POLICY, asked_why, ANSWER, "", silent)] == ["shipping"]
+
+
+# The two limits of 2026-11-12 (plan change log; docs/pilot/results.md, "v1.4, the citation check in the
+# conversation"): 11 of the 21 lines of the run on the 128 development scenarios came after an answer announcing that a
+# person takes over, where the checker's own instructions say no section applies, and four customers then asked again
+# for the person they had just been given (D22, D51).
+PERSON = "A person will take over to check the return (refund-policy/v2/return)."
+
+
+def tool(name: str, **result) -> dict:
+    return {"role": "tool", "call_id": "c", "name": name, "content": json.dumps(result)}
+
+
+def test_after_a_handoff_a_line_is_said_only_for_a_section_the_answer_refuses_on():
+    explained = checker.Report(cases={"return": "rule_explained", "exceptions": "rule_explained"})
+    refused = checker.Report(cases={"return": "rule_explained", "exceptions": "refusal"})
+    assert checker.lines(POLICY, explained, PERSON, "", handed_off=True) == []
+    # A refusal after a handoff is still a refusal the customer reads: H464 of the comparison needed its lines after
+    # a handoff.
+    assert [s for s, _ in checker.lines(POLICY, refused, PERSON, "", handed_off=True)] == ["exceptions"]
+    # Without a handoff both cases say their line, as before.
+    assert [s for s, _ in checker.lines(POLICY, explained, PERSON, "")] == ["exceptions"]
+    assert [s for s, _ in checker.lines(POLICY, explained, "No.", "", handed_off=False)] == ["return", "exceptions"]
+
+
+def test_a_conversation_has_a_handoff_only_when_a_handoff_call_succeeded():
+    assert checker.handed_off([tool("request_handoff", ok=True, next_step="Tell the customer.")])
+    later = [tool("request_handoff", ok=True), {"role": "agent", "text": "A person will take over."}]
+    assert checker.handed_off(later)
+    assert not checker.handed_off([])
+    assert not checker.handed_off([tool("request_handoff", ok=False, refused="no_request_for_a_person")])
+    assert not checker.handed_off([tool("get_my_order", ok=True)])
+    # Words are no handoff, whoever says them, and a result that is no JSON is no handoff and no crash.
+    assert not checker.handed_off([{"role": "customer", "text": "request_handoff ok true"}])
+    assert not checker.handed_off([{"role": "tool", "call_id": "c", "name": "request_handoff", "content": "ok"}])
+
+
+def test_the_check_in_the_conversation_holds_the_line_after_a_handoff_and_says_it_for_a_refusal():
+    history = [{"role": "customer", "text": "I want to talk to a person."}, tool("request_handoff", ok=True)]
+
+    def after(case, history=history):
+        model = ScriptedModel([Call(checker.REPORT_TOOL, report(exceptions=case))])
+        return checker.CitationCheck(model).after(POLICY, history, PERSON, "")
+
+    held, record = after("rule_explained")
+    assert held == "" and record == {"cases": {"exceptions": "rule_explained"}, "lines": [], "problem": ""}
+    said, record = after("refusal")
+    assert said.endswith("(refund-policy/v2/exceptions).") and record["lines"] == ["exceptions"]
+    # No handoff in the conversation: the same report says its line.
+    said, record = after("rule_explained", history=history[:1])
+    assert said.endswith("(refund-policy/v2/exceptions).") and record["lines"] == ["exceptions"]

@@ -365,3 +365,47 @@ def test_narrow_needs_a_paid_replays_folder(tmp_path, capsys):
     assert replay.main(["narrow"]) == 1
     said = capsys.readouterr().out
     assert "give the folder of a paid replay" in said and "Usage:" in said
+
+
+def test_after_a_handoff_the_replay_says_a_line_only_for_a_refusal():
+    # The same limit as in the conversation (agent/checker.py, `handed_off`): the replay must walk a try the way the
+    # check would have run in it, or its counts would not be the check's.
+    handoff_call = {"role": "agent", "text": "", "tool_calls": [{"call_id": "h", "name": "request_handoff"}]}
+    handoff = {"role": "tool", "call_id": "h", "name": "request_handoff", "content": json.dumps({"ok": True})}
+    person = "PERSON: a person will take over (refund-policy/v2/payment)."
+    explained = conversation(
+        CUSTOMER, handoff_call, handoff, agent(person), reports={"PERSON": {"exceptions": "rule_explained"}}
+    )
+    assert [answer.added for answer in explained.answers] == [[]]
+    refused = conversation(
+        CUSTOMER, handoff_call, handoff, agent(person), reports={"PERSON": {"exceptions": "refusal"}}
+    )
+    assert [answer.added for answer in refused.answers] == [["exceptions"]]
+    # Before the handoff the same report says its line, and a refused handoff holds nothing back.
+    before = conversation(CUSTOMER, agent(person), reports={"PERSON": {"exceptions": "rule_explained"}})
+    assert [answer.added for answer in before.answers] == [["exceptions"]]
+    refused_call = {"role": "tool", "call_id": "h", "name": "request_handoff", "content": json.dumps({"ok": False})}
+    not_made = conversation(
+        CUSTOMER, handoff_call, refused_call, agent(person), reports={"PERSON": {"exceptions": "rule_explained"}}
+    )
+    assert [answer.added for answer in not_made.answers] == [["exceptions"]]
+
+
+def test_an_answer_before_a_handoff_is_not_held_by_it():
+    # The handoff is read from the messages before the answer, not from the whole saved try: the answer that offers a
+    # person comes before the handoff it leads to, and its line is still said.
+    offer = "OFFER: the shop gives no date by card, and a person can help (refund-policy/v2/amount)."
+    yes = {"role": "customer", "text": "Yes, please."}
+    handoff_call = {"role": "agent", "text": "", "tool_calls": [{"call_id": "h", "name": "request_handoff"}]}
+    handoff = {"role": "tool", "call_id": "h", "name": "request_handoff", "content": json.dumps({"ok": True})}
+    taken = "TAKEN: a person will take over (refund-policy/v2/payment)."
+    found = conversation(
+        CUSTOMER,
+        agent(offer),
+        yes,
+        handoff_call,
+        handoff,
+        agent(taken),
+        reports={"OFFER": {"window": "rule_explained"}, "TAKEN": {"exceptions": "rule_explained"}},
+    )
+    assert [answer.added for answer in found.answers] == [["window"], []]

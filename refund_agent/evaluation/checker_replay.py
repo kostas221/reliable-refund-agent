@@ -154,7 +154,9 @@ def _walk(
     for number, message in enumerate(messages):
         if number in check:
             report = report_for(number, messages[:number], message["text"])
-            due = checker.lines(policy, report, message["text"], said, silent)
+            due = checker.lines(
+                policy, report, message["text"], said, silent, handed_off=checker.handed_off(messages[:number])
+            )
             found.answers.append(
                 Answer(number, report.cases, [section for section, _ in due], report.answered, report.problem)
             )
