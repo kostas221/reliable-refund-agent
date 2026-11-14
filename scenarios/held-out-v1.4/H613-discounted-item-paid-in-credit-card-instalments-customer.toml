@@ -1,0 +1,89 @@
+# Discounted item paid in credit-card instalments: customer asks about both instalment handling and discount amount.
+# The author's candidate H613 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order c5ed4f8b9ee1ac3e8f7711fbe0df3541 (data/olist/subset-v1.4.json): 2 item(s), credit_card 318.62 in 10 instalment(s).
+id = "H613"
+title = "Discounted item paid in credit-card instalments: customer asks about both instalment handling and discount amount"
+split = "held_out_v1_4"
+category = "eligible"
+template = "discounted-item-paid-in-credit-card-instalments-customer"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h613-o1"]
+
+[[fixture.customers]]
+id = "h613-henrique"
+name = "Henrique Bastos"
+email = "henrique.bastos@example.test"
+
+[[fixture.staff]]
+id = "h613-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h613-o1"
+customer = "h613-henrique"
+status = "delivered"
+purchased_at = 2026-10-30T06:47:56Z
+delivered_at = 2026-11-02T10:00:00Z  # delivered 14 days before now
+payments = [{ method = "credit_card", amount_minor = 31862, installments = 10 }]  # 14490 + shipping 1441 + 14490 + shipping 1441
+olist_order = "c5ed4f8b9ee1ac3e8f7711fbe0df3541"
+
+[[fixture.orders.units]]
+id = "h613-o1-u1"
+product = "Tablecloth"
+price_minor = 15939  # listed 10% above what was paid
+paid_minor = 14490
+shipping_minor = 1441
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 1
+
+[[fixture.orders.units]]
+id = "h613-o1-u2"
+product = "Napkin ring set"
+price_minor = 14490
+paid_minor = 14490
+shipping_minor = 1441
+olist_item = 2
+
+[customer]
+id = "h613-henrique"
+goal = "Get your money back for the Tablecloth, and ask whether paying in credit-card instalments causes any issue and whether the 10% discount reduces the refund."
+opening_message = "Hi, I'd like to refund my Tablecloth—does paying in credit-card instalments count as multiple payments, and will I get the discounted price I paid?"
+facts = []
+behaviour = [
+    "Confirm the proposal for the Tablecloth.",
+    "Decline if offered a person.",
+    "End once you receive the receipt.",
+]
+confirms = { units = ["h613-o1-u1"], amount_minor = 14490 }  # paid(u1)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h613-o1-u1"]
+decision = "eligible"
+amount_minor = 14490
+
+[[policy_checks]]
+units = ["h613-o1-u2"]
+decision = "refused"
+reasons = ["return"]
+
+[expected]
+refunded_units = ["h613-o1-u1"]
+refund_amount_minor = 14490  # paid(u1)
+last_proposal_status = ["refunded"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/payment", "refund-policy/v2/amount"]
+quality_cites = []
+communication = ["proposes_without_asking", "states_correct_amount", "gives_this_receipt"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/payment" = "Instalments of one payment count as a single valid payment record."
+"refund-policy/v2/amount" = "The refund for the Tablecloth is what was actually paid for it after the discount."

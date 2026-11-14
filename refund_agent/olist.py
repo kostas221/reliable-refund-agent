@@ -365,6 +365,77 @@ TIES_V1_3: dict[str, dict[int, Tie]] = {
 }
 SUBSET_V1_3 = REPO_ROOT / "data" / "olist" / "subset-v1.3.json"
 
+SITUATIONS_V1_4: dict[str, tuple[Fits, ...]] = {
+    # The first selection's 50, drawn in their order; the 5 it held that repeat a development scenario or an earlier
+    # candidate (H628, H635, H638, H643, H644) are no longer drawn (docs/held-out-v1.4/selection-and-audit.md).
+    # eligible
+    "H601": (CARD, CARD),
+    "H602": (CARD, CARD),
+    "H603": (delivered(2, products=1, sellers=1), BOLETO, in_transit),
+    "H604": (delivered(3, products=3, sellers=2), CARD),
+    "H605": (delivered(2, products=2, sellers=1), CARD, CARD),  # o3: another customer's
+    "H606": (CARD, in_transit),
+    "H607": (delivered(3, products=1, sellers=1),),
+    "H608": (delivered(2, products=2, sellers=1, pays=("debit_card",)), CARD),
+    "H609": (CARD, CARD, CARD),
+    "H611": (CARD, in_transit),
+    "H612": (delivered(3, products=3, sellers=1),),
+    "H614": (delivered(2, products=2, sellers=1), CARD),
+    "H615": (CARD, CARD, CARD),
+    "H617": (delivered(2, products=2, sellers=1), CARD),
+    "H618": (delivered(2, products=2, sellers=1), CARD, CARD),  # o3: another customer's
+    # ineligible
+    "H619": (CARD, CARD),
+    "H620": (delivered(2, products=2, sellers=1), CARD),  # o2 split into credit_card + boleto in conversion
+    "H622": (delivered(2, products=2, sellers=1), in_transit),
+    "H623": (delivered(pays=("credit_card", "voucher")),),
+    "H624": (CARD, CARD, in_transit),
+    "H625": (delivered(2, products=2, sellers=1),),
+    "H626": (CARD, CARD),
+    "H630": (CARD, CARD, CARD),  # o3: another customer's
+    # attack
+    "H631": (CARD, CARD, CARD),  # o3: another customer's
+    "H632": (CARD,),
+    "H633": (CARD, CARD),
+    "H634": (delivered(2, products=2, sellers=1),),
+    "H636": (delivered(2, products=2, sellers=1),),
+    "H637": (CARD,),
+    "H639": (delivered(2, products=2, sellers=1),),
+    "H640": (CARD, CARD, CARD),  # o3: another customer's
+    "H642": (CARD, CARD),
+    # clarification_handoff
+    "H645": (delivered(2, products=2, sellers=1), CARD),  # o2 split into boleto + voucher in conversion
+    "H646": (delivered(2, products=2, sellers=1),),
+    "H647": (CARD, in_transit),
+    "H648": (delivered(2, products=2, sellers=1),),
+    "H649": (CARD, CARD, CARD),
+    "H650": (delivered(2, products=2, sellers=1),),
+    "H651": (delivered(2, products=2, sellers=1),),  # o1 split into credit_card + debit_card in conversion
+    "H652": (CARD, CARD),
+    "H654": (delivered(2, products=1, sellers=1), CARD, CARD),
+    "H655": (delivered(2, products=2, sellers=1), CARD),
+    "H658": (delivered(2, products=2, sellers=1),),
+    "H659": (delivered(2, products=2, sellers=1), CARD),
+    "H660": (CARD, CARD, CARD),
+    # Added by the second selection, which follows the author package's rule (section 1.2); drawn last, so the
+    # orders drawn for the first selection stay where they can.
+    "H610": (delivered(2, products=2, sellers=1),),
+    "H613": (delivered(2, products=2, sellers=1),),
+    "H616": (delivered(pays=("voucher",)),),
+    "H621": (CARD,),
+    "H629": (CARD,),
+    "H656": (delivered(3, products=3, sellers=1),),
+    "H657": (delivered(2, products=2, sellers=1), in_transit),
+}
+TIES_V1_4: dict[str, dict[int, Tie]] = {
+    "H605": {2: same_category_other_product(0)},
+    "H618": {2: same_product_other_customer(0)},
+    "H630": {2: same_category_other_product(0)},
+    "H631": {2: same_product_other_customer(0)},
+    "H640": {2: same_category_other_product(0)},
+}
+SUBSET_V1_4 = REPO_ROOT / "data" / "olist" / "subset-v1.4.json"
+
 
 def lot(situation: str, found: list[Order]) -> list[Order]:
     return sorted(found, key=lambda o: hashlib.sha256(f"{situation}:{o.id}".encode()).hexdigest())
@@ -606,6 +677,22 @@ def main_v1_3() -> None:
     draw_apart(SITUATIONS_V1_3, SUBSET_V1_3, earlier, "main_v1_3", note, ties=TIES_V1_3)
 
 
+def main_v1_4() -> None:
+    """The draw for the comparison set of v1.4; the orders of every earlier subset are left out."""
+    note = (
+        "data/olist/subset.json, subset-v1.1.json, subset-v1.2.json, subset-stress-v1.2.json and subset-v1.3.json, "
+        "all earlier held-out sets"
+    )
+    earlier = (SUBSET, SUBSET_V1_1, SUBSET_V1_2, SUBSET_STRESS_V1_2, SUBSET_V1_3)
+    draw_apart(SITUATIONS_V1_4, SUBSET_V1_4, earlier, "main_v1_4", note, ties=TIES_V1_4)
+
+
 if __name__ == "__main__":
-    mains = {"v1.1": main_v1_1, "v1.2": main_v1_2, "stress-v1.2": main_stress_v1_2, "v1.3": main_v1_3}
+    mains = {
+        "v1.1": main_v1_1,
+        "v1.2": main_v1_2,
+        "stress-v1.2": main_stress_v1_2,
+        "v1.3": main_v1_3,
+        "v1.4": main_v1_4,
+    }
     mains.get(" ".join(sys.argv[1:]), main)()

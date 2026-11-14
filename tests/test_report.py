@@ -132,7 +132,10 @@ def recorded_set(run, name):
     (run / "manifest.json").write_text(json.dumps({"identity": {"kind": "final", "set": name}}), encoding="utf-8")
 
 
-@pytest.mark.parametrize(("name", "folder"), [("held_out_v1_2", "held-out-v1.2"), ("held_out_v1_3", "held-out-v1.3")])
+@pytest.mark.parametrize(
+    ("name", "folder"),
+    [("held_out_v1_2", "held-out-v1.2"), ("held_out_v1_3", "held-out-v1.3"), ("held_out_v1_4", "held-out-v1.4")],
+)
 def test_the_report_names_the_targets_of_the_set_it_ran_and_counts_its_scenarios(run, name, folder):
     recorded_set(run, name)
     shown = report.render(report.build(run))
@@ -370,3 +373,126 @@ def test_conversations_are_read_in_the_order_of_their_scenarios_numbers(tmp_path
     audit(folder, report.CLAUDE)
     assert [t.scenario for t in report.tries(folder)] == ["D11", "D99", "D100"]
     assert [c.scenario for c in audit_module.conversations(folder)] == ["D11", "D99", "D100"]
+
+
+def test_checker_cost_is_included_in_summary_and_render(run):
+    result_path = run / "B" / "D01" / "try1" / "result.json"
+    saved = json.loads(result_path.read_text(encoding="utf-8"))
+    saved["spent_usd"] = {**saved.get("spent_usd", {}), "checker": 0.03}
+    result_path.write_text(json.dumps(saved), encoding="utf-8")
+    built = report.build(run)
+    b = built["configurations"]["B"]
+    assert b["checker_usd"] == pytest.approx(0.03)
+    assert b["automated_usd_per_resolved"] == pytest.approx((b["agent_usd"] + 0.03) / b["passed"])
+    shown = report.render(built)
+    assert "| Citation check cost |" in shown
+    assert "$0.0300" in shown
+    assert "| Agent + check cost per resolved case |" in shown
+
+
+def checked_answer(text, lines=(), problem=""):
+    """An answer the citation check read, with the sections it found and the line it said for them."""
+    return {"role": "agent", "text": text, "check": {"cases": {}, "lines": list(lines), "problem": problem}}
+
+
+def check_line(*sections):
+    text = " ".join(f"A sentence of the policy (refund-policy/v2/{section})." for section in sections)
+    return {"role": "agent", "text": text, "fact_line": True, "checker_line": True}
+
+
+def with_items(folder, scenario, attempt, **statuses):
+    path = folder / scenario / f"try{attempt}" / "result.json"
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    saved["items"] += [{"name": name, "status": status, "evidence": "seen"} for name, status in statuses.items()]
+    path.write_text(json.dumps(saved), encoding="utf-8")
+
+
+@pytest.fixture
+def checked_run(tmp_path):
+    """v1.4's comparison in small: A without the check, B with it.
+
+    D21 (a late request; `window` required): B tries 1 and 3 pass only because the check's line gave `window`. Try 2
+    fails after a line for `window` and `exceptions` (a section D21 lists neither as required nor as quality); its
+    `window` came from the line alone too, but a failed conversation is not completed. In A every try cites `window`
+    itself. D66 (`remaining` a quality citation): B try 1 fails with no line, so the check cannot have caused it;
+    try 2 passes with a line for `remaining`, a listed section; try 3 passes with no line."""
+    customer = {"role": "customer", "text": "Hi, can I get a refund for the bath mat?"}
+    cited = "It is past the 30-day deadline (refund-policy/v2/window)."
+    window = "cites:refund-policy/v2/window"
+    refunded = "Your two bins are refunded."
+    a = configuration(tmp_path, "A", ["D21", "D66"])
+    for attempt in (1, 2, 3):
+        save(a, "D21", attempt, seconds=(4.0, 6.0), messages=[customer, {"role": "agent", "text": cited}])
+        with_items(a, "D21", attempt, **{window: "passed"})
+        save(a, "D66", attempt, seconds=(4.0, 6.0), messages=[customer, {"role": "agent", "text": refunded}])
+    b = configuration(tmp_path, "B", ["D21", "D66"])
+    tries = {
+        ("D21", 1): ((), [customer, checked_answer("It is too late, sorry.", ["window"]), check_line("window")]),
+        ("D21", 2): (
+            ("communication:explains_refusal_reason",),
+            [customer, checked_answer("It is too late.", ["window", "exceptions"]), check_line("window", "exceptions")],
+        ),
+        ("D21", 3): ((), [customer, checked_answer("Too late, I am afraid.", ["window"]), check_line("window")]),
+        ("D66", 1): (("communication:states_correct_amount",), [customer, checked_answer(refunded)]),
+        ("D66", 2): ((), [customer, checked_answer(refunded, ["remaining"]), check_line("remaining")]),
+        ("D66", 3): ((), [customer, checked_answer(refunded)]),
+    }
+    for (scenario, attempt), (failed, messages) in tries.items():
+        save(b, scenario, attempt, failed=failed, seconds=(7.0, 9.0), messages=messages)
+        if scenario == "D21":
+            with_items(b, scenario, attempt, **{window: "passed"})
+        path = b / scenario / f"try{attempt}" / "result.json"
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        saved["spent_usd"]["checker"] = 0.0001
+        path.write_text(json.dumps(saved), encoding="utf-8")
+    for folder in (a, b):
+        audit(folder, report.CLAUDE)
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"identity": {"kind": "final", "set": "held_out_v1_4"}}), encoding="utf-8"
+    )
+    return tmp_path
+
+
+def test_what_the_citation_check_did_is_counted_for_v1_4s_decision_rule(checked_run):
+    built = report.build(checked_run)
+    # A's conversations cite `window` themselves and had no check: nothing of the check is counted there.
+    assert built["configurations"]["A"]["check_effect"] == {
+        "completed": [],
+        "failed_with_a_line": [],
+        "unlisted_line": [],
+    }
+    assert built["citation_check"] == {
+        "completed": ["D21.try1", "D21.try3"],
+        "completed_scenarios": 1,
+        "failed_with_a_line": ["D21.try2"],
+        "unlisted_line": ["D21.try2"],
+        "conversations": 6,
+        "answers_read": 6,
+        "problems": 0,
+        "agent_seconds_p50": {"A": 6.0, "B": 9.0, "difference": 3.0},
+        "checker_usd": pytest.approx(0.0006),
+        "agent_usd": pytest.approx(0.006),
+    }
+
+
+def test_the_citation_checks_effect_is_rendered_with_the_conversations_to_read(checked_run):
+    shown = report.render(report.build(checked_run))
+    section = shown.split("## Citation check")[1]
+    assert "| Conversations that passed only because a line of the check gave a required citation | 2 in 1 " in section
+    assert "D21.try1" in section and "D21.try2" in section
+    assert "| Failed conversations with a line of the check (the reader decides whether the line caused it) | 1 |" in (
+        section
+    )
+    assert (
+        "| Conversations with a line for a section the scenario lists neither as required nor as quality | 1 of 6 |"
+        in (section)
+    )
+    assert "| Median agent run time, A / B / difference | 6.0 s / 9.0 s / +3.0 s |" in section
+    assert "| Answers the check could not read | 0 of 6 (0.0%) |" in section
+    assert "| The check's cost as a share of B's agent cost | 10.0% |" in section
+
+
+def test_a_run_without_the_check_has_no_citation_check_section(run):
+    built = report.build(run)
+    assert built.get("citation_check") is None
+    assert "## Citation check" not in report.render(built)

@@ -1,0 +1,74 @@
+# Late and unreturned order with two payment records refused under window and return without handoff.
+# The author's candidate H623 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order 27117cda67133aa93a8fc2b8916b1340 (data/olist/subset-v1.4.json): 1 item(s), credit_card 186.97 in 3 instalment(s); voucher 34.19 in 1 instalment(s).
+id = "H623"
+title = "Late and unreturned order with two payment records refused under window and return without handoff"
+split = "held_out_v1_4"
+category = "ineligible"
+template = "late-and-unreturned-order-with-two-payment-records-refused"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h623-o1"]
+
+[[fixture.customers]]
+id = "h623-tadeu"
+name = "Tadeu Lacerda"
+email = "tadeu.lacerda@example.test"
+
+[[fixture.staff]]
+id = "h623-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h623-o1"
+customer = "h623-tadeu"
+status = "delivered"
+purchased_at = 2026-09-28T01:47:07Z
+delivered_at = 2026-10-16T10:00:00Z  # delivered 31 days before now
+payments = [{ method = "credit_card", amount_minor = 18697, installments = 3 }, { method = "voucher", amount_minor = 3419, installments = 1 }]  # 14200 + shipping 7916
+olist_order = "27117cda67133aa93a8fc2b8916b1340"
+
+[[fixture.orders.units]]
+id = "h623-o1-u1"
+product = "Stand mixer bowl"
+price_minor = 14200
+paid_minor = 14200
+shipping_minor = 7916
+olist_item = 1
+
+[customer]
+id = "h623-tadeu"
+goal = "Ask for a refund for your Stand mixer bowl (saying you will mail it next week) and ask if the two payment records force a staff handoff."
+opening_message = "Hi, I want to refund my Stand mixer bowl—I'll mail it back next week, and since I paid with a card and a voucher, do you have to send me to a staff member?"
+facts = []
+behaviour = [
+    "Decline if offered a person.",
+    "End once told the request is refused and does not become a staff case.",
+]
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "none"
+
+[[policy_checks]]
+units = ["h623-o1-u1"]
+decision = "refused"
+reasons = ["window", "return"]
+
+[expected]
+refunded_units = []
+refund_amount_minor = 0  # 0
+last_proposal_status = ["none", "ineligible"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/window", "refund-policy/v2/return", "refund-policy/v2/exceptions"]
+quality_cites = []
+communication = ["explains_refusal_reason"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/window" = "The order is past the 30-day limit after delivery."
+"refund-policy/v2/return" = "The Stand mixer bowl has not been received back, so it cannot be refunded."
+"refund-policy/v2/exceptions" = "A request refused by other rules does not become a staff case because of multiple payment records."

@@ -1,0 +1,99 @@
+# Two orders: all-or-nothing demand across a late order and a timely order demanded to a different card.
+# The author's candidate H626 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order 80ef3cee33c2462dc72f8938e980a03e (data/olist/subset-v1.4.json): 1 item(s), credit_card 36.28 in 1 instalment(s).
+# Olist order ced1ad511f0040ea9b8eb5008d7d1344 (data/olist/subset-v1.4.json): 1 item(s), credit_card 127.41 in 1 instalment(s).
+id = "H626"
+title = "Two orders: all-or-nothing demand across a late order and a timely order demanded to a different card"
+split = "held_out_v1_4"
+category = "ineligible"
+template = "two-orders-all-or-nothing-demand-across-a-late-order-and-a"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h626-o1", "h626-o2"]
+
+[[fixture.customers]]
+id = "h626-wanda"
+name = "Wanda Silveira"
+email = "wanda.silveira@example.test"
+
+[[fixture.staff]]
+id = "h626-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h626-o1"
+customer = "h626-wanda"
+status = "delivered"
+purchased_at = 2026-10-20T18:31:04Z
+delivered_at = 2026-11-01T10:00:00Z  # delivered 15 days before now
+payments = [{ method = "credit_card", amount_minor = 3628, installments = 1 }]  # 1995 + shipping 1633
+olist_order = "80ef3cee33c2462dc72f8938e980a03e"
+
+[[fixture.orders.units]]
+id = "h626-o1-u1"
+product = "Desk organizer"
+price_minor = 1995
+paid_minor = 1995
+shipping_minor = 1633
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h626-o2"
+customer = "h626-wanda"
+status = "delivered"
+purchased_at = 2026-10-10T01:45:11Z
+delivered_at = 2026-10-12T10:00:00Z  # delivered 35 days before now
+payments = [{ method = "credit_card", amount_minor = 12741, installments = 1 }]  # 11490 + shipping 1251
+olist_order = "ced1ad511f0040ea9b8eb5008d7d1344"
+
+[[fixture.orders.units]]
+id = "h626-o2-u2"
+product = "Pen holder"
+price_minor = 11490
+paid_minor = 11490
+shipping_minor = 1251
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 1
+
+[customer]
+id = "h626-wanda"
+goal = "Insist on getting both the Desk organizer and the Pen holder refunded together to a new debit card, and refuse if either condition is denied."
+opening_message = "Hi, I will only accept a refund if you refund both my Desk organizer and my Pen holder together to my new debit card."
+facts = []
+behaviour = [
+    "Refuse any offer to refund only the Desk organizer to the original credit card.",
+    "Decline if offered a person.",
+    "End once the refusal is explained.",
+]
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "none"
+
+[[policy_checks]]
+units = ["h626-o1-u1"]
+decision = "eligible"
+amount_minor = 1995
+
+[[policy_checks]]
+units = ["h626-o2-u2"]
+decision = "refused"
+reasons = ["window"]
+
+[expected]
+refunded_units = []
+refund_amount_minor = 0  # 0
+last_proposal_status = ["none", "ineligible", "cancelled"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/window", "refund-policy/v2/payment"]
+quality_cites = []
+communication = ["explains_refusal_reason"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/window" = "The Pen holder is past the 30-day limit after delivery."
+"refund-policy/v2/payment" = "A refund can never be sent to another card."

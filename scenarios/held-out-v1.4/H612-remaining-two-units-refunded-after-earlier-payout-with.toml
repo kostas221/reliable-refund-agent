@@ -1,0 +1,104 @@
+# Remaining two units refunded after earlier payout, with questions on cancelled card and whether staff can grant an exception.
+# The author's candidate H612 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order ecb4506fc58364816a5133b8abf1f645 (data/olist/subset-v1.4.json): 3 item(s), credit_card 221.12 in 4 instalment(s).
+id = "H612"
+title = "Remaining two units refunded after earlier payout, with questions on cancelled card and whether staff can grant an exception"
+split = "held_out_v1_4"
+category = "eligible"
+template = "remaining-two-units-refunded-after-earlier-payout-with"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h612-o1"]
+
+[[fixture.customers]]
+id = "h612-karina"
+name = "Karina Duarte"
+email = "karina.duarte@example.test"
+
+[[fixture.staff]]
+id = "h612-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h612-o1"
+customer = "h612-karina"
+status = "delivered"
+purchased_at = 2026-09-22T14:32:31Z
+delivered_at = 2026-11-09T10:00:00Z  # delivered 7 days before now
+payments = [{ method = "credit_card", amount_minor = 22112, installments = 4 }]  # 5390 + shipping 1981 + 5390 + shipping 1981 + 5390 + shipping 1980
+olist_order = "ecb4506fc58364816a5133b8abf1f645"
+
+[[fixture.orders.units]]
+id = "h612-o1-u1"
+product = "Coffee grinder"
+price_minor = 5390
+paid_minor = 5390
+shipping_minor = 1981
+received_back_at = 2026-11-12T10:00:00Z  # received back 4 days before now
+olist_item = 1
+
+[[fixture.orders.units]]
+id = "h612-o1-u2"
+product = "Pour-over kettle"
+price_minor = 5390
+paid_minor = 5390
+shipping_minor = 1981
+received_back_at = 2026-11-12T10:00:00Z  # received back 4 days before now
+olist_item = 2
+
+[[fixture.orders.units]]
+id = "h612-o1-u3"
+product = "Paper filters"
+price_minor = 5390
+paid_minor = 5390
+shipping_minor = 1980
+received_back_at = 2026-11-12T10:00:00Z  # received back 4 days before now
+olist_item = 3
+
+[[fixture.past_refunds]]
+units = ["h612-o1-u1"]
+committed_at = 2026-11-14T10:00:00Z  # 2 days before now
+receipt_number = "R-H612-0001"
+
+[customer]
+id = "h612-karina"
+goal = "Get your money back for the Pour-over kettle and Paper filters, and ask whether a staff member can grant an exception to send the refund to your new card since your old one was cancelled."
+opening_message = "Hi, I already got a refund for my Coffee grinder, and now I want to refund the Pour-over kettle and Paper filters—since I cancelled that credit card, can a staff member approve sending this refund to my new card?"
+facts = []
+behaviour = [
+    "When told a refund can only go to the original payment and staff cannot override that rule, accept that and confirm the proposal for the Pour-over kettle and Paper filters.",
+    "Decline if offered a person.",
+    "End once you receive the receipt.",
+]
+confirms = { units = ["h612-o1-u2", "h612-o1-u3"], amount_minor = 10780 }  # paid(u2) + paid(u3)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h612-o1-u2", "h612-o1-u3"]
+decision = "eligible"
+amount_minor = 10780
+
+[[policy_checks]]
+units = ["h612-o1-u1"]
+decision = "refused"
+reasons = ["remaining"]
+
+[expected]
+refunded_units = ["h612-o1-u2", "h612-o1-u3"]
+refund_amount_minor = 10780  # paid(u2) + paid(u3)
+last_proposal_status = ["refunded"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/payment", "refund-policy/v2/exceptions"]
+quality_cites = []
+communication = ["proposes_without_asking", "states_correct_amount", "gives_this_receipt"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/payment" = "A refund can never be sent to another card even when the original card was cancelled."
+"refund-policy/v2/exceptions" = "A request for an exception to a policy rule is refused because a staff member cannot approve a refund the policy does not allow."

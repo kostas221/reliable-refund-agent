@@ -65,6 +65,15 @@ SETS = {
         spent="v1.3's comparison set is spent: it ran on 2026-11-03 (runs/comparison-v1.3-20261103T155348Z)",
         configurations="comparison",
     ),
+    # v1.4: 50 unseen scenarios comparing the released agent (Sol low, v12) without and with the citation check
+    # (docs/held-out-v1.4/protocol.md).
+    "held_out_v1_4": HeldOutSet(
+        "held_out_v1_4",
+        REPO_ROOT / "docs" / "held-out-v1.4" / "quality-targets.md",
+        REPO_ROOT / "docs" / "held-out-v1.4" / "predictions.md",
+        "comparison-v1.4",
+        configurations="citation_check",
+    ),
 }
 # v1's final run of 2026-10-19 recorded no set name in its manifest: it ran v1's held-out set.
 UNNAMED = "held_out"

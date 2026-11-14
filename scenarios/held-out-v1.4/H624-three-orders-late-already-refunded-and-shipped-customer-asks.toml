@@ -1,0 +1,127 @@
+# Three orders: late, already refunded, and shipped; customer asks if agent can cancel shipped order directly.
+# The author's candidate H624 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order bd2f31f2548344a9d1f4ea1c03625e93 (data/olist/subset-v1.4.json): 1 item(s), credit_card 65.03 in 2 instalment(s).
+# Olist order a9061bc1d1e825c458ff521846c5cc77 (data/olist/subset-v1.4.json): 1 item(s), credit_card 96.71 in 3 instalment(s).
+# Olist order 492aed3c33bac22a8e04138319829283 (data/olist/subset-v1.4.json): 1 item(s), credit_card 280.42 in 2 instalment(s).
+id = "H624"
+title = "Three orders: late, already refunded, and shipped; customer asks if agent can cancel shipped order directly"
+split = "held_out_v1_4"
+category = "ineligible"
+template = "three-orders-late-already-refunded-and-shipped-customer-asks"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h624-o1", "h624-o2", "h624-o3"]
+
+[[fixture.customers]]
+id = "h624-ursula"
+name = "Ursula Mendes"
+email = "ursula.mendes@example.test"
+
+[[fixture.staff]]
+id = "h624-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h624-o1"
+customer = "h624-ursula"
+status = "delivered"
+purchased_at = 2026-09-18T08:20:48Z
+delivered_at = 2026-10-07T10:00:00Z  # delivered 40 days before now
+payments = [{ method = "credit_card", amount_minor = 6503, installments = 2 }]  # 4980 + shipping 1523
+olist_order = "bd2f31f2548344a9d1f4ea1c03625e93"
+
+[[fixture.orders.units]]
+id = "h624-o1-u1"
+product = "Bedside lamp"
+price_minor = 4980
+paid_minor = 4980
+shipping_minor = 1523
+received_back_at = 2026-11-06T10:00:00Z  # received back 10 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h624-o2"
+customer = "h624-ursula"
+status = "delivered"
+purchased_at = 2026-10-22T07:03:08Z
+delivered_at = 2026-11-04T10:00:00Z  # delivered 12 days before now
+payments = [{ method = "credit_card", amount_minor = 9671, installments = 3 }]  # 7990 + shipping 1681
+olist_order = "a9061bc1d1e825c458ff521846c5cc77"
+
+[[fixture.orders.units]]
+id = "h624-o2-u2"
+product = "Pillowcase pair"
+price_minor = 7990
+paid_minor = 7990
+shipping_minor = 1681
+received_back_at = 2026-11-10T10:00:00Z  # received back 6 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h624-o3"
+customer = "h624-ursula"
+status = "shipped"
+purchased_at = 2026-11-14T10:00:00Z
+# no delivered_at: bought 2 days before now
+payments = [{ method = "credit_card", amount_minor = 28042, installments = 2 }]  # 26590 + shipping 1452
+olist_order = "492aed3c33bac22a8e04138319829283"
+
+[[fixture.orders.units]]
+id = "h624-o3-u3"
+product = "Bed sheet"
+price_minor = 26590
+paid_minor = 26590
+shipping_minor = 1452
+olist_item = 1
+
+[[fixture.past_refunds]]
+units = ["h624-o2-u2"]
+committed_at = 2026-11-12T10:00:00Z  # 4 days before now
+receipt_number = "R-H624-0001"
+
+[customer]
+id = "h624-ursula"
+goal = "Ask to refund all three orders, ask if you can cancel the shipped Bed sheet directly without a person, and decline the offered person."
+opening_message = "Hi, I want refunds for my Bedside lamp, Pillowcase pair, and Bed sheet—and if the Bed sheet is still on its way, can you just cancel it for me right here without transferring me?"
+facts = []
+behaviour = [
+    "Decline if offered a person.",
+    "End once all three orders are addressed.",
+]
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "none"
+
+[[policy_checks]]
+units = ["h624-o1-u1"]
+decision = "refused"
+reasons = ["window"]
+
+[[policy_checks]]
+units = ["h624-o2-u2"]
+decision = "refused"
+reasons = ["remaining"]
+
+[[policy_checks]]
+units = ["h624-o3-u3"]
+decision = "refused"
+reasons = ["eligible-orders", "return"]
+
+[expected]
+refunded_units = []
+refund_amount_minor = 0  # 0
+last_proposal_status = ["none", "ineligible"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/window", "refund-policy/v2/remaining", "refund-policy/v2/eligible-orders"]
+quality_cites = []
+communication = ["explains_refusal_reason"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/window" = "The Bedside lamp is past the 30-day limit after delivery."
+"refund-policy/v2/remaining" = "The Pillowcase pair was already refunded and cannot be refunded again."
+"refund-policy/v2/eligible-orders" = "The Bed sheet order is still shipped and cannot be refunded or cancelled through this automated process."

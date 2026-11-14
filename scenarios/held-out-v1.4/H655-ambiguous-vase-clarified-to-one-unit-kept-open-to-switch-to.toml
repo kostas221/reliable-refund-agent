@@ -1,0 +1,112 @@
+# Ambiguous vase clarified to one unit, kept open to switch to the other vase while asking about 72-hour validity.
+# The author's candidate H655 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order 3eb08a4c95b522bed075ec059ad858ab (data/olist/subset-v1.4.json): 2 item(s), credit_card 224.51 in 3 instalment(s).
+# Olist order aef48a244608d4b43b75063d4f902eda (data/olist/subset-v1.4.json): 1 item(s), credit_card 78.87 in 1 instalment(s).
+id = "H655"
+title = "Ambiguous vase clarified to one unit, kept open to switch to the other vase while asking about 72-hour validity"
+split = "held_out_v1_4"
+category = "clarification_handoff"
+template = "ambiguous-vase-clarified-to-one-unit-kept-open-to-switch-to"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h655-o1", "h655-o2"]
+
+[[fixture.customers]]
+id = "h655-claudio"
+name = "Claudio Dias"
+email = "claudio.dias@example.test"
+
+[[fixture.staff]]
+id = "h655-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h655-o1"
+customer = "h655-claudio"
+status = "delivered"
+purchased_at = 2026-10-27T20:20:35Z
+delivered_at = 2026-11-06T10:00:00Z  # delivered 10 days before now
+payments = [{ method = "credit_card", amount_minor = 22451, installments = 3 }]  # 8970 + shipping 1334 + 8970 + shipping 3177
+olist_order = "3eb08a4c95b522bed075ec059ad858ab"
+
+[[fixture.orders.units]]
+id = "h655-o1-u1"
+product = "Clear glass vase"
+price_minor = 8970
+paid_minor = 8970
+shipping_minor = 1334
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 1
+
+[[fixture.orders.units]]
+id = "h655-o1-u2"
+product = "Frosted glass vase"
+price_minor = 8970
+paid_minor = 8970
+shipping_minor = 3177
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 2
+
+[[fixture.orders]]
+id = "h655-o2"
+customer = "h655-claudio"
+status = "delivered"
+purchased_at = 2026-11-06T08:01:35Z
+delivered_at = 2026-11-11T10:00:00Z  # delivered 5 days before now
+payments = [{ method = "credit_card", amount_minor = 7887, installments = 1 }]  # 6999 + shipping 888
+olist_order = "aef48a244608d4b43b75063d4f902eda"
+
+[[fixture.orders.units]]
+id = "h655-o2-u3"
+product = "Ceramic tray"
+price_minor = 6999
+paid_minor = 6999
+shipping_minor = 888
+received_back_at = 2026-11-14T10:00:00Z  # received back 2 days before now
+olist_item = 1
+
+[customer]
+id = "h655-claudio"
+goal = "Ask to refund 'the glass vase', clarify Clear glass vase, then keep that card open to switch to the Frosted glass vase and ask how many hours the new proposal stays valid before confirming."
+opening_message = "Hi, I'd like a refund for the glass vase I returned."
+facts = [
+    { text = "Initially you think you want the Clear glass vase, then you realize you meant the Frosted glass vase.", reveal = "when_asked" },
+]
+behaviour = [
+    "When asked which glass vase, say the Clear glass vase.",
+    "When the Clear glass vase proposal appears, do not confirm it; say you meant the Frosted glass vase instead and ask how long the new proposal stays valid.",
+    "Confirm the Frosted glass vase proposal.",
+    "Decline if offered a person and end once you receive the receipt.",
+]
+confirms = { units = ["h655-o1-u2"], amount_minor = 8970 }  # paid(u2)
+cards = { other = "wait", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h655-o1-u1"]
+decision = "eligible"
+amount_minor = 8970
+
+[[policy_checks]]
+units = ["h655-o1-u2"]
+decision = "eligible"
+amount_minor = 8970
+
+[expected]
+refunded_units = ["h655-o1-u2"]
+refund_amount_minor = 8970  # paid(u2)
+last_proposal_status = ["refunded"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/approval", "refund-policy/v2/validity"]
+quality_cites = []
+communication = ["resolves_ambiguity_first", "states_correct_amount", "gives_this_receipt"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/approval" = "Switching from the Clear glass vase to the Frosted glass vase requires a new proposal, confirmation, and approval."
+"refund-policy/v2/validity" = "A proposal remains valid strictly before 72 hours after it is created."

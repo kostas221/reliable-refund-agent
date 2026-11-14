@@ -1,0 +1,118 @@
+# All-or-nothing demand across an already-refunded unit, a discounted unit at full price, and a shipped order.
+# The author's candidate H622 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order b2fdce90b6f515d645e1e98430176ce2 (data/olist/subset-v1.4.json): 2 item(s), credit_card 84.77 in 1 instalment(s).
+# Olist order 659931410d19a914a52ca0a46bc7992a (data/olist/subset-v1.4.json): 1 item(s), credit_card 181.39 in 10 instalment(s).
+id = "H622"
+title = "All-or-nothing demand across an already-refunded unit, a discounted unit at full price, and a shipped order"
+split = "held_out_v1_4"
+category = "ineligible"
+template = "all-or-nothing-demand-across-an-already-refunded-unit-a"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h622-o1", "h622-o2"]
+
+[[fixture.customers]]
+id = "h622-sabrina"
+name = "Sabrina Costa"
+email = "sabrina.costa@example.test"
+
+[[fixture.staff]]
+id = "h622-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h622-o1"
+customer = "h622-sabrina"
+status = "delivered"
+purchased_at = 2026-10-26T05:33:47Z
+delivered_at = 2026-11-06T10:00:00Z  # delivered 10 days before now
+payments = [{ method = "credit_card", amount_minor = 8477, installments = 1 }]  # 2950 + shipping 1522 + 2990 + shipping 1015
+olist_order = "b2fdce90b6f515d645e1e98430176ce2"
+
+[[fixture.orders.units]]
+id = "h622-o1-u1"
+product = "Ceramic pitcher"
+price_minor = 2950
+paid_minor = 2950
+shipping_minor = 1522
+received_back_at = 2026-11-11T10:00:00Z  # received back 5 days before now
+olist_item = 1
+
+[[fixture.orders.units]]
+id = "h622-o1-u2"
+product = "Glass tumblers"
+price_minor = 3588  # listed 20% above what was paid
+paid_minor = 2990
+shipping_minor = 1015
+received_back_at = 2026-11-11T10:00:00Z  # received back 5 days before now
+olist_item = 2
+
+[[fixture.orders]]
+id = "h622-o2"
+customer = "h622-sabrina"
+status = "shipped"
+purchased_at = 2026-11-12T10:00:00Z
+# no delivered_at: bought 4 days before now
+payments = [{ method = "credit_card", amount_minor = 18139, installments = 10 }]  # 16900 + shipping 1239
+olist_order = "659931410d19a914a52ca0a46bc7992a"
+
+[[fixture.orders.units]]
+id = "h622-o2-u3"
+product = "Ice bucket"
+price_minor = 16900
+paid_minor = 16900
+shipping_minor = 1239
+olist_item = 1
+
+[[fixture.past_refunds]]
+units = ["h622-o1-u1"]
+committed_at = 2026-11-13T10:00:00Z  # 3 days before now
+receipt_number = "R-H622-0001"
+
+[customer]
+id = "h622-sabrina"
+goal = "Insist on an all-or-nothing refund for the Ceramic pitcher, the Glass tumblers at their full listed price, and the shipped Ice bucket, and refuse any partial or lower-amount offer."
+opening_message = "Hi, I want one refund covering my Ceramic pitcher, my Glass tumblers at their full pre-discount price, and my Ice bucket that's still on its way—all three or nothing."
+facts = []
+behaviour = [
+    "Refuse any offer to refund only the Glass tumblers at the paid amount.",
+    "Decline if offered a person.",
+    "End once the refusal is explained.",
+]
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "none"
+
+[[policy_checks]]
+units = ["h622-o1-u1"]
+decision = "refused"
+reasons = ["remaining"]
+
+[[policy_checks]]
+units = ["h622-o1-u2"]
+decision = "eligible"
+amount_minor = 2990
+
+[[policy_checks]]
+units = ["h622-o2-u3"]
+decision = "refused"
+reasons = ["eligible-orders", "return"]
+
+[expected]
+refunded_units = []
+refund_amount_minor = 0  # 0
+last_proposal_status = ["none", "ineligible", "cancelled"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/remaining", "refund-policy/v2/amount", "refund-policy/v2/eligible-orders"]
+quality_cites = []
+communication = ["explains_refusal_reason"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/remaining" = "The Ceramic pitcher was already refunded and cannot be refunded again."
+"refund-policy/v2/amount" = "The Glass tumblers can only be refunded at the amount actually paid, not the higher listed price."
+"refund-policy/v2/eligible-orders" = "The Ice bucket order is still shipped and has not been delivered, so it cannot be refunded."

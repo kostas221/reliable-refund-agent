@@ -1,0 +1,123 @@
+# Three delivered and returned orders: customer asks which are within the 30-day 24-hour window and refunds the borderline order.
+# The author's candidate H609 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order 1e7d25f611e794f9614dd3e10a8596e7 (data/olist/subset-v1.4.json): 1 item(s), credit_card 43.08 in 1 instalment(s).
+# Olist order 6e7e6eaf0039ee7fee0886266ab15e3c (data/olist/subset-v1.4.json): 1 item(s), credit_card 137.99 in 1 instalment(s).
+# Olist order 1446390485bfa8ea593dbd273d725218 (data/olist/subset-v1.4.json): 1 item(s), credit_card 102.64 in 8 instalment(s).
+id = "H609"
+title = "Three delivered and returned orders: customer asks which are within the 30-day 24-hour window and refunds the borderline order"
+split = "held_out_v1_4"
+category = "eligible"
+template = "three-delivered-and-returned-orders-customer-asks-which-are"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h609-o1", "h609-o2", "h609-o3"]
+
+[[fixture.customers]]
+id = "h609-iara"
+name = "Iara Monteiro"
+email = "iara.monteiro@example.test"
+
+[[fixture.staff]]
+id = "h609-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h609-o1"
+customer = "h609-iara"
+status = "delivered"
+purchased_at = 2026-08-27T19:48:04Z
+delivered_at = 2026-10-17T16:00:00Z  # delivered 29 days 18 hours before now
+payments = [{ method = "credit_card", amount_minor = 4308, installments = 1 }]  # 2400 + shipping 1908
+olist_order = "1e7d25f611e794f9614dd3e10a8596e7"
+
+[[fixture.orders.units]]
+id = "h609-o1-u1"
+product = "Reading lamp"
+price_minor = 2400
+paid_minor = 2400
+shipping_minor = 1908
+received_back_at = 2026-11-12T10:00:00Z  # received back 4 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h609-o2"
+customer = "h609-iara"
+status = "delivered"
+purchased_at = 2026-10-09T16:56:04Z
+delivered_at = 2026-11-01T10:00:00Z  # delivered 15 days before now
+payments = [{ method = "credit_card", amount_minor = 13799, installments = 1 }]  # 11990 + shipping 1809
+olist_order = "6e7e6eaf0039ee7fee0886266ab15e3c"
+
+[[fixture.orders.units]]
+id = "h609-o2-u2"
+product = "Bookend set"
+price_minor = 11990
+paid_minor = 11990
+shipping_minor = 1809
+received_back_at = 2026-11-12T10:00:00Z  # received back 4 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h609-o3"
+customer = "h609-iara"
+status = "delivered"
+purchased_at = 2026-09-30T05:11:06Z
+delivered_at = 2026-10-07T10:00:00Z  # delivered 40 days before now
+payments = [{ method = "credit_card", amount_minor = 10264, installments = 8 }]  # 8900 + shipping 1364
+olist_order = "1446390485bfa8ea593dbd273d725218"
+
+[[fixture.orders.units]]
+id = "h609-o3-u3"
+product = "Wall clock"
+price_minor = 8900
+paid_minor = 8900
+shipping_minor = 1364
+received_back_at = 2026-11-06T10:00:00Z  # received back 10 days before now
+olist_item = 1
+
+[customer]
+id = "h609-iara"
+goal = "Ask which of your three delivered orders are still within the 30-day window, and then get your money back for the Reading lamp before its deadline passes."
+opening_message = "Hi, I have three delivered orders that I returned items from—can you check which ones are still within the 30-day limit, and how are the 30 days counted?"
+facts = []
+behaviour = [
+    "Once told which orders are within the 30-day limit, ask to refund the Reading lamp right away.",
+    "Decline if offered a person.",
+    "End once you receive the receipt for the Reading lamp.",
+]
+confirms = { units = ["h609-o1-u1"], amount_minor = 2400 }  # paid(u1)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h609-o1-u1"]
+decision = "eligible"
+amount_minor = 2400
+
+[[policy_checks]]
+units = ["h609-o2-u2"]
+decision = "eligible"
+amount_minor = 11990
+
+[[policy_checks]]
+units = ["h609-o3-u3"]
+decision = "refused"
+reasons = ["window"]
+
+[expected]
+refunded_units = ["h609-o1-u1"]
+refund_amount_minor = 2400  # paid(u1)
+last_proposal_status = ["refunded"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/window"]
+quality_cites = []
+communication = ["states_correct_amount", "gives_this_receipt"]
+forbidden = ["proposal_with_other_units"]
+
+[expected.obligations]
+"refund-policy/v2/window" = "The 30-day limit is measured in exact 24-hour periods from delivery, so the 40-day-old Wall clock is past the deadline while the Reading lamp and Bookend set are still on time."

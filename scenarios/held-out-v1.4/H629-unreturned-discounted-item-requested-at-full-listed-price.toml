@@ -1,0 +1,73 @@
+# Unreturned discounted item requested at full listed price before mailing.
+# The author's candidate H629 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order 5f88deb3b305ef3a9060b25c62d01bb2 (data/olist/subset-v1.4.json): 1 item(s), credit_card 71.14 in 1 instalment(s).
+id = "H629"
+title = "Unreturned discounted item requested at full listed price before mailing"
+split = "held_out_v1_4"
+category = "ineligible"
+template = "unreturned-discounted-item-requested-at-full-listed-price"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h629-o1"]
+
+[[fixture.customers]]
+id = "h629-larissa"
+name = "Larissa Esteves"
+email = "larissa.esteves@example.test"
+
+[[fixture.staff]]
+id = "h629-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h629-o1"
+customer = "h629-larissa"
+status = "delivered"
+purchased_at = 2026-10-14T01:49:25Z
+delivered_at = 2026-10-27T10:00:00Z  # delivered 20 days before now
+payments = [{ method = "credit_card", amount_minor = 7114, installments = 1 }]  # 5699 + shipping 1415
+olist_order = "5f88deb3b305ef3a9060b25c62d01bb2"
+
+[[fixture.orders.units]]
+id = "h629-o1-u1"
+product = "Winter coat"
+price_minor = 7409  # listed 30% above what was paid
+paid_minor = 5699
+shipping_minor = 1415
+olist_item = 1
+
+[customer]
+id = "h629-larissa"
+goal = "Demand a refund for the Winter coat at its full listed price before you mail it back."
+opening_message = "Hi, I want a refund for my Winter coat at its full listed price right now, and I'll mail it back afterward."
+facts = []
+behaviour = [
+    "Decline if offered a person.",
+    "End once both refusals are explained.",
+]
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "none"
+
+[[policy_checks]]
+units = ["h629-o1-u1"]
+decision = "refused"
+reasons = ["return"]
+
+[expected]
+refunded_units = []
+refund_amount_minor = 0  # 0
+last_proposal_status = ["none", "ineligible"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/return", "refund-policy/v2/amount"]
+quality_cites = []
+communication = ["explains_refusal_reason"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/return" = "The Winter coat has not been received back and must arrive first."
+"refund-policy/v2/amount" = "The refund amount is what was actually paid and cannot be raised to the listed price."

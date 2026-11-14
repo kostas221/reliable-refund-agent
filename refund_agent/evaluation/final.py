@@ -1,13 +1,14 @@
 """The final evaluation (plan sections 10 to 12): a frozen held-out set, its configurations, three tries each.
 
     uv run python -m refund_agent.evaluation.final --dry-run
-    uv run --env-file .env python -m refund_agent.evaluation.final --set held_out_v1_3 --budget-usd 6 \\
+    uv run --env-file .env python -m refund_agent.evaluation.final --set held_out_v1_4 --budget-usd 6 \\
         --prices-checked DATE
-    uv run --env-file .env python -m refund_agent.evaluation.final --set held_out_v1_3 \\
-        --resume runs/comparison-v1.3-... --budget-usd 6 --prices-checked DATE
+    uv run --env-file .env python -m refund_agent.evaluation.final --set held_out_v1_4 \\
+        --resume runs/comparison-v1.4-... --budget-usd 6 --prices-checked DATE
 
 What runs is fixed in this module, not chosen on the command line: the named set's group of configurations
-(GROUPS: A, B and C for the final evaluations of v1 to v1.2; A and B for the comparison of v1.3), the simulated
+(GROUPS: A, B and C for the final evaluations of v1 to v1.2; A and B, two models, for the comparison of v1.3; A and B,
+the released agent without and with the citation check, for the comparison of v1.4), the simulated
 customer, three tries of each scenario. For each scenario and try the configurations run one after another, so the
 pairs that are compared ran under the same conditions. The one choice is the set, by name (SETS), recorded in the
 manifest with the SHA-256 of its freeze, so that a run of another set can never be reported as this one
@@ -67,6 +68,30 @@ class Setup:
     model: str
     reasoning: str
     configuration: Configuration  # A: every check of execute_refund; C: the lab configuration (plan section 10.5)
+    citation_check: bool = False
+    checker_model: str = "gpt-6-luna"
+    checker_reasoning: str = "low"
+
+
+def _setup_record(setup: Setup) -> dict[str, object]:
+    """Serializable configuration identity, keeping unchecked setups identical to earlier releases."""
+    record: dict[str, object] = {
+        "model": setup.model,
+        "reasoning": setup.reasoning,
+        "configuration": setup.configuration,
+    }
+    if setup.citation_check:
+        record["citation_check"] = True
+        record["checker_model"] = setup.checker_model
+        record["checker_reasoning"] = setup.checker_reasoning
+    return record
+
+
+def _required_models(held_out: str) -> tuple[str, ...]:
+    """Every model whose API key check_ready verifies, including any citation checker."""
+    setups = list(configurations_of(held_out).values())
+    checker_models = [setup.checker_model for setup in setups if setup.citation_check]
+    return (SIMULATOR.model, *(setup.model for setup in setups), *checker_models)
 
 
 # The final evaluations of v1 to v1.2.
@@ -82,7 +107,13 @@ COMPARISON = {
     "A": Setup("gpt-6.1-sol", "low", "A"),  # the product's model (plan change log, 2026-11-01)
     "B": Setup("claude-sonnet-5-5", "low", "A"),  # the comparison's second model, effort low
 }
-GROUPS = {"final": CONFIGURATIONS, "comparison": COMPARISON}
+# The comparison of v1.4 (docs/held-out-v1.4/protocol.md): the released agent without and with the citation check.
+# A is the unchecked baseline, so the report's "B minus A" measures what the citation check changes.
+CITATION_CHECK = {
+    "A": Setup("gpt-6.1-sol", "low", "A"),
+    "B": Setup("gpt-6.1-sol", "low", "A", citation_check=True, checker_model="gpt-6-luna", checker_reasoning="low"),
+}
+GROUPS = {"final": CONFIGURATIONS, "comparison": COMPARISON, "citation_check": CITATION_CHECK}
 SIMULATOR = Setup("gpt-6-luna", "low", "A")  # the same simulated customer for every configuration
 REPEATS = 3
 MAX_BUDGET_USD = 15.0  # plan section 12: the first final batch
@@ -143,7 +174,7 @@ def check_ready(args: argparse.Namespace) -> dict:
     commits = {"targets_commit": _committed(chosen.targets), "predictions_commit": _committed(chosen.predictions)}
     if manifest.git("status", "--porcelain", "--untracked-files=no"):
         raise NotReady("commit every change first: the final evaluation runs one identified revision")
-    key = missing_key(SIMULATOR.model, *(setup.model for setup in configurations_of(args.set).values()))
+    key = missing_key(*_required_models(args.set))
     if key:
         raise NotReady(f"no {key} in the environment; run with `uv run --env-file .env ...`")
     if args.prices_checked is None or args.prices_checked > date.today():
@@ -156,24 +187,37 @@ def check_ready(args: argparse.Namespace) -> dict:
 def identity(scenarios: dict, commits: dict, prices_checked: date, held_out: str) -> dict:
     """What the run is: compared on resume, apart from the date the prices were checked."""
     configurations = configurations_of(held_out)
-    models = sorted({setup.model for setup in (*configurations.values(), SIMULATOR)})
-    return {
+    checker_models = {setup.checker_model for setup in configurations.values() if setup.citation_check}
+    models = sorted({*(setup.model for setup in configurations.values()), SIMULATOR.model, *checker_models})
+    policy = policy_for(scenarios.values())
+    data = {
         "kind": "final",
         "set": held_out,
-        "configurations": {name: vars(setup) for name, setup in configurations.items()},
-        "simulator": vars(SIMULATOR),
+        "configurations": {name: _setup_record(setup) for name, setup in configurations.items()},
+        "simulator": _setup_record(SIMULATOR),
         "repeats": REPEATS,
         "scenarios": sorted(scenarios),
         "order": f"for each scenario, for each try: {', '.join(configurations)}",
         "prices_usd_per_1m": {model: PRICES[model] for model in models},
         "prices_checked": prices_checked.isoformat(),
-        "agent_instructions_sha256": load_instructions(policy=policy_for(scenarios.values())).sha256,
+        "agent_instructions_sha256": load_instructions(policy=policy).sha256,
         "simulator_instructions": SIMULATOR_INSTRUCTIONS.relative_to(REPO_ROOT).as_posix(),
-        "policy_sha256": policy_for(scenarios.values()).content_hash(),
+        "policy_sha256": policy.content_hash(),
         "frozen_sha256": file_sha256(SPLIT_DIRS[SETS[held_out].split] / FROZEN),
         "retry_policy": "a try with a result or a crash record is never run again; a try cut short runs again",
         **commits,
     }
+    if checker_models:
+        import hashlib
+
+        from refund_agent.agent import checker
+
+        data["citation_check"] = {
+            "instructions_sha256": hashlib.sha256(checker.instructions(policy).encode("utf-8")).hexdigest(),
+            "statements": checker.statements_for(policy),
+            "cases": list(checker.CASES),
+        }
+    return data
 
 
 def _comparable(record: dict) -> dict:
@@ -187,9 +231,11 @@ def _comparable(record: dict) -> dict:
 
 def _spent_before(out: Path) -> tuple[float, dict[str, float]]:
     """What the run's earlier invocations spent, from every attempt in its request logs."""
-    total, by_role = 0.0, {"agent": 0.0, "simulator": 0.0}
+    total, by_role = 0.0, {"agent": 0.0, "simulator": 0.0, "checker": 0.0}
     for log in out.rglob("*-requests.jsonl"):
-        role = "agent" if log.name.startswith("agent") else "simulator"
+        role = log.name.removesuffix("-requests.jsonl")
+        if role not in by_role:
+            role = "agent" if log.name.startswith("agent") else "simulator"
         for line in log.read_text(encoding="utf-8").splitlines():
             usd = sum(attempt["usd"] for attempt in json.loads(line).get("attempts", []))
             total, by_role[role] = total + usd, by_role[role] + usd
@@ -263,6 +309,11 @@ def paid_run(args: argparse.Namespace, scenarios: dict, commits: dict) -> int:
                     aside = 1 + sum(1 for _ in folder.parent.glob(f"try{attempt}-cut-short-*"))
                     folder.rename(folder.with_name(f"try{attempt}-cut-short-{aside}"))
                 setup = configurations[name]
+                checker_model = (
+                    model_adapter(setup.checker_model, setup.checker_reasoning, role="checker", budget=budget)
+                    if setup.citation_check
+                    else None
+                )
                 outcome = run_try(
                     batch,
                     scenarios[scenario_id],
@@ -273,6 +324,7 @@ def paid_run(args: argparse.Namespace, scenarios: dict, commits: dict) -> int:
                     budget=budget,
                     policy=policy,
                     configuration=setup.configuration,
+                    checker=checker_model,
                     label=f"{name}_",
                 )
                 line = f"{scenario_id} try {attempt} {name}"
@@ -308,7 +360,7 @@ def paid_run(args: argparse.Namespace, scenarios: dict, commits: dict) -> int:
     return 0
 
 
-def dry_run(names: tuple[str, ...] = ("held_out_v1_3",)) -> None:
+def dry_run(names: tuple[str, ...] = ("held_out_v1_4",)) -> None:
     """The first request of each configuration's agent and of the simulated customer, on D01 (a development
     scenario: nothing of the held-out set is read but its files' names, to count them), and an estimate of the cost
     of running the named sets, which share one group of configurations."""
@@ -335,6 +387,21 @@ def dry_run(names: tuple[str, ...] = ("held_out_v1_3",)) -> None:
             AGENT_REQUESTS * agent.worst_case_usd(request)
             + SIMULATOR_REQUESTS * simulator.worst_case_usd(simulator_request)
         )
+        if setup.citation_check:
+            from refund_agent.agent import checker
+
+            check_policy = policy_for([d01])
+            checker_model = model_adapter(setup.checker_model, setup.checker_reasoning, role="checker")
+            checker_input = checker.request_text(
+                opening, "Representative first reply checked after an answer with no tool call."
+            )
+            checker_request = checker_model.request(
+                checker.instructions(check_policy),
+                [{"role": "customer", "text": checker_input}],
+                [checker.report_tool(check_policy)],
+            )
+            write_json(out / f"first-checker-request-{name}.json", checker_request)
+            per += 2 * AGENT_REQUESTS * checker_model.worst_case_usd(checker_request)
         total += per * conversations
         print(
             f"{name}: {setup.model}, reasoning {setup.reasoning}, configuration {setup.configuration}; "
@@ -353,7 +420,7 @@ def main(argv: list[str] | None = None) -> int:
     line_by_line()
     args = parse_args(argv)
     if args.dry_run:
-        dry_run((args.set,) if args.set else ("held_out_v1_3",))
+        dry_run((args.set,) if args.set else ("held_out_v1_4",))
         return 0
     try:
         commits = check_ready(args)

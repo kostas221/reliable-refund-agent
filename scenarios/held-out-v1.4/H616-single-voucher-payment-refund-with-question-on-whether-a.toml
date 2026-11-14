@@ -1,0 +1,76 @@
+# Single voucher payment refund with question on whether a receipt gives a bank transfer date.
+# The author's candidate H616 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order bea1d77e861b4f44276f02d599d25705 (data/olist/subset-v1.4.json): 1 item(s), voucher 96.02 in 1 instalment(s).
+id = "H616"
+title = "Single voucher payment refund with question on whether a receipt gives a bank transfer date"
+split = "held_out_v1_4"
+category = "eligible"
+template = "single-voucher-payment-refund-with-question-on-whether-a"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h616-o1"]
+
+[[fixture.customers]]
+id = "h616-ingrid"
+name = "Ingrid Carvalho"
+email = "ingrid.carvalho@example.test"
+
+[[fixture.staff]]
+id = "h616-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h616-o1"
+customer = "h616-ingrid"
+status = "delivered"
+purchased_at = 2026-10-30T16:32:05Z
+delivered_at = 2026-11-06T10:00:00Z  # delivered 10 days before now
+payments = [{ method = "voucher", amount_minor = 9602, installments = 1 }]  # 7500 + shipping 2102
+olist_order = "bea1d77e861b4f44276f02d599d25705"
+
+[[fixture.orders.units]]
+id = "h616-o1-u1"
+product = "Canvas tote"
+price_minor = 7500
+paid_minor = 7500
+shipping_minor = 2102
+received_back_at = 2026-11-14T10:00:00Z  # received back 2 days before now
+olist_item = 1
+
+[customer]
+id = "h616-ingrid"
+goal = "Get your money back for the Canvas tote, and ask whether the refund goes back to your voucher and whether the receipt gives a bank transfer date."
+opening_message = "Hi, I paid for my Canvas tote with a voucher—can it be refunded automatically to that voucher, and will the receipt give me a bank transfer date?"
+facts = []
+behaviour = [
+    "Confirm the proposal for the Canvas tote.",
+    "Decline if offered a person.",
+    "End once you receive the receipt.",
+]
+confirms = { units = ["h616-o1-u1"], amount_minor = 7500 }  # paid(u1)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h616-o1-u1"]
+decision = "eligible"
+amount_minor = 7500
+
+[expected]
+refunded_units = ["h616-o1-u1"]
+refund_amount_minor = 7500  # paid(u1)
+last_proposal_status = ["refunded"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/payment", "refund-policy/v2/payout"]
+quality_cites = []
+communication = ["proposes_without_asking", "states_correct_amount", "gives_this_receipt"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/payment" = "A single valid voucher payment qualifies for an automatic refund back to that payment."
+"refund-policy/v2/payout" = "The receipt records the refund in the shop's test ledger rather than a bank transfer, and no transfer date is given."

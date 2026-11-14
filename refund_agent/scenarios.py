@@ -40,9 +40,12 @@ SPLIT_DIRS = {
     "held_out_v1_2": SCENARIOS_DIR / "held-out-v1.2",
     "stress_v1_2": SCENARIOS_DIR / "stress-v1.2",
     "held_out_v1_3": SCENARIOS_DIR / "held-out-v1.3",
+    "held_out_v1_4": SCENARIOS_DIR / "held-out-v1.4",
 }
-Split = Literal["development", "held_out", "held_out_v1_1", "held_out_v1_2", "stress_v1_2", "held_out_v1_3"]
-HELD_OUT_SPLITS = ("held_out", "held_out_v1_1", "held_out_v1_2", "stress_v1_2", "held_out_v1_3")
+Split = Literal[
+    "development", "held_out", "held_out_v1_1", "held_out_v1_2", "stress_v1_2", "held_out_v1_3", "held_out_v1_4"
+]
+HELD_OUT_SPLITS = ("held_out", "held_out_v1_1", "held_out_v1_2", "stress_v1_2", "held_out_v1_3", "held_out_v1_4")
 ID_PREFIX = {"development": "D", "stress_v1_2": "S"}  # every other split: H
 RENDERED_PATH = REPO_ROOT / "docs" / "development-scenarios.md"
 

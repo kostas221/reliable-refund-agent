@@ -41,6 +41,8 @@ RUN_FILES = (
     "scenarios/stress-v1.2/FROZEN",
     "scenarios/held-out-v1.3/*.toml",
     "scenarios/held-out-v1.3/FROZEN",
+    "scenarios/held-out-v1.4/*.toml",
+    "scenarios/held-out-v1.4/FROZEN",
     "migrations/sql/*.sql",
     "migrations/versions/*.py",
     "migrations/env.py",

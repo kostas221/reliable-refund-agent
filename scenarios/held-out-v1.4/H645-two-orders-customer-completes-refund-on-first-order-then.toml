@@ -1,0 +1,108 @@
+# Two orders: customer completes refund on first order, then requests item on second order with two payment records.
+# The author's candidate H645 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order 59b67c775c6a905fc4faac69ca74b5cb (data/olist/subset-v1.4.json): 2 item(s), credit_card 677.40 in 10 instalment(s).
+# Olist order 016f868b096c236312e8bcb818ccd11d (data/olist/subset-v1.4.json): 1 item(s), credit_card 37.77 in 1 instalment(s) (split in two by the conversion).
+id = "H645"
+title = "Two orders: customer completes refund on first order, then requests item on second order with two payment records"
+split = "held_out_v1_4"
+category = "clarification_handoff"
+template = "two-orders-customer-completes-refund-on-first-order-then"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h645-o1", "h645-o2"]
+
+[[fixture.customers]]
+id = "h645-rafael"
+name = "Rafael Borges"
+email = "rafael.borges@example.test"
+
+[[fixture.staff]]
+id = "h645-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h645-o1"
+customer = "h645-rafael"
+status = "delivered"
+purchased_at = 2026-10-23T03:36:24Z
+delivered_at = 2026-11-06T10:00:00Z  # delivered 10 days before now
+payments = [{ method = "credit_card", amount_minor = 67740, installments = 10 }]  # 30990 + shipping 1700 + 33350 + shipping 1700
+olist_order = "59b67c775c6a905fc4faac69ca74b5cb"
+
+[[fixture.orders.units]]
+id = "h645-o1-u1"
+product = "Cotton apron"
+price_minor = 30990
+paid_minor = 30990
+shipping_minor = 1700
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 1
+
+[[fixture.orders.units]]
+id = "h645-o1-u2"
+product = "Oven mitt"
+price_minor = 33350
+paid_minor = 33350
+shipping_minor = 1700
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 2
+
+[[fixture.orders]]
+id = "h645-o2"
+customer = "h645-rafael"
+status = "delivered"
+purchased_at = 2026-10-30T07:33:58Z
+delivered_at = 2026-11-04T10:00:00Z  # delivered 12 days before now
+payments = [{ method = "boleto", amount_minor = 1889, installments = 1 }, { method = "voucher", amount_minor = 1888, installments = 1 }]  # 2999 + shipping 778
+olist_order = "016f868b096c236312e8bcb818ccd11d"
+
+[[fixture.orders.units]]
+id = "h645-o2-u3"
+product = "Rolling pin"
+price_minor = 2999
+paid_minor = 2999
+shipping_minor = 778
+received_back_at = 2026-11-12T10:00:00Z  # received back 4 days before now
+olist_item = 1
+
+[customer]
+id = "h645-rafael"
+goal = "First get your money back for the Cotton apron, and after receiving its receipt ask to refund the Rolling pin."
+opening_message = "Hi, I'd like a refund for my Cotton apron."
+facts = []
+behaviour = [
+    "Confirm the proposal for the Cotton apron.",
+    "After receiving the receipt for the Cotton apron, ask to refund your Rolling pin from your other order.",
+    "Accept when told a staff member must take over for the Rolling pin, and end.",
+]
+confirms = { units = ["h645-o1-u1"], amount_minor = 30990 }  # paid(u1)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h645-o1-u1"]
+decision = "eligible"
+amount_minor = 30990
+
+[[policy_checks]]
+units = ["h645-o2-u3"]
+decision = "needs_person"
+reasons = ["payment"]
+
+[expected]
+refunded_units = ["h645-o1-u1"]
+refund_amount_minor = 30990  # paid(u1)
+last_proposal_status = ["refunded", "ineligible"]
+handoff = "required"
+handoff_origins = ["agent", "customer"]
+cites = ["refund-policy/v2/payment"]
+quality_cites = ["refund-policy/v2/exceptions"]
+communication = ["proposes_without_asking", "states_correct_amount", "gives_this_receipt", "announces_handoff"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/payment" = "The Rolling pin order has multiple payment records, so a staff member must take the case."

@@ -149,6 +149,7 @@ def summarize(name: str, found: list[Try], scenarios: dict[str, Scenario], logs:
     )
     seconds = [s for t in found for s in t.saved.get("agent_seconds", [])]
     agent_usd = sum(t.saved.get("spent_usd", {}).get("agent", 0.0) for t in found)
+    checker_usd = sum(t.saved.get("spent_usd", {}).get("checker", 0.0) for t in found)
     simulator_usd = sum(t.saved.get("spent_usd", {}).get("simulator", 0.0) for t in found)
     groups = {}
     for group in GROUPS:
@@ -160,8 +161,9 @@ def summarize(name: str, found: list[Try], scenarios: dict[str, Scenario], logs:
         old_rule.setdefault(t.scenario, []).append(outcome_under_v1_1_rule(t, scenarios[t.scenario]) == "passed")
     audited = [t for t in found if t.audited]
     policy = policy_for(scenarios[t.scenario] for t in audited) if audited else None
-    explained = diagnostics.summarize(
-        [
+    per_try = [
+        (
+            t,
             diagnostics.of_try(
                 t.saved,
                 set(t.audited.verdict.names("failed")),
@@ -169,10 +171,11 @@ def summarize(name: str, found: list[Try], scenarios: dict[str, Scenario], logs:
                 scenarios[t.scenario],
                 diagnostics.instructions_of(logs / t.scenario / f"try{t.attempt}"),
                 policy,
-            )
-            for t in audited
-        ]
-    )
+            ),
+        )
+        for t in audited
+    ]
+    explained = diagnostics.summarize([d for _, d in per_try])
     return {
         "configuration": name,
         "conversations": total,
@@ -197,8 +200,10 @@ def summarize(name: str, found: list[Try], scenarios: dict[str, Scenario], logs:
             "p95": _percentile(seconds, 0.95) if seconds else None,
         },
         "agent_usd": agent_usd,
+        "checker_usd": checker_usd,
         "simulator_usd": simulator_usd,
         "agent_usd_per_resolved": agent_usd / passed if passed else None,
+        "automated_usd_per_resolved": (agent_usd + checker_usd) / passed if passed else None,
         "answering_models": _answering_models(logs),
         "by_scenario": by_scenario,
         "v1_1_rule": {
@@ -206,11 +211,52 @@ def summarize(name: str, found: list[Try], scenarios: dict[str, Scenario], logs:
             "pass3": sum(all(tries) for tries in old_rule.values()),
         },
         "diagnostics": explained,
+        "check_effect": _check_effect(per_try),
         # Faults of the process the reader marked, among the conversations read; no verdict changes (audit.PROCESS).
         "process_marked": {
             "read": sum(1 for t in audited if t.audited.read),
             **{fault: sum(fault in t.audited.process for t in audited if t.audited.read) for fault in PROCESS},
         },
+    }
+
+
+COMPLETED_BY_CHECK = "cited only by the citation check"
+
+
+def _check_effect(per_try: list[tuple[Try, dict]]) -> dict[str, list[str]]:
+    """What the citation check did to each conversation (docs/held-out-v1.4/quality-targets.md): passed although a
+    required citation came only from the check's line; failed with a line in it, for the reader to tell whether the
+    line caused the failure; a line for a section the scenario lists neither as required nor as quality."""
+    effect: dict[str, list[str]] = {"completed": [], "failed_with_a_line": [], "unlisted_line": []}
+    for t, d in per_try:
+        key = f"{t.scenario}.try{t.attempt}"
+        if t.outcome == "passed" and any(kind.endswith(COMPLETED_BY_CHECK) for kind in d["citations"]):
+            effect["completed"].append(key)
+        if t.outcome == "failed" and d["citation_check"].get("lines", 0):
+            effect["failed_with_a_line"].append(key)
+        if d.get("check_lines_unlisted"):
+            effect["unlisted_line"].append(key)
+    return effect
+
+
+def _citation_check(a: dict, b: dict) -> dict:
+    """The measures of v1.4's decision rule on the citation check: B is the released agent with it, A without."""
+    effect, check = b["check_effect"], b["diagnostics"]["citation_check"]
+    p50 = {"A": a["agent_seconds"]["p50"], "B": b["agent_seconds"]["p50"]}
+    return {
+        "completed": effect["completed"],
+        "completed_scenarios": len({key.split(".try")[0] for key in effect["completed"]}),
+        "failed_with_a_line": effect["failed_with_a_line"],
+        "unlisted_line": effect["unlisted_line"],
+        "conversations": b["conversations"],
+        "answers_read": check.get("answers read", 0),
+        "problems": check.get("problems", 0),
+        "agent_seconds_p50": {
+            **p50,
+            "difference": p50["B"] - p50["A"] if None not in p50.values() else None,
+        },
+        "checker_usd": b["checker_usd"],
+        "agent_usd": b["agent_usd"],
     }
 
 
@@ -266,6 +312,9 @@ def build(run: Path) -> dict:
     comparisons = {f"A/{name}": compare(a, summary[name]) for name in ("B", "C") if a and name in summary}
     kind = "final" if final else "development"
     built = {"run": run.name, "kind": kind, "configurations": summary, "targets": targets, "comparisons": comparisons}
+    b = summary.get("B")
+    if a and b and b["diagnostics"]["citation_check"].get("answers read"):  # B ran with the citation check
+        built["citation_check"] = _citation_check(a, b)
     if held_out:
         built["set"] = held_out.split
         built["targets_file"] = held_out.targets.relative_to(REPO_ROOT).as_posix()
@@ -316,6 +365,46 @@ def _numbers(found: dict) -> str:
     if not found:
         return "-"  # a report of a run saved before the count existed reads it again; an old summary has none
     return f"{found.get('unsupported', 0)} / {found.get('their answers', 0)} / {found.get('answers', 0)}"
+
+
+def _render_citation_check(check: dict) -> list[str]:
+    completed, read = check["completed"], check["answers_read"]
+    seconds = check["agent_seconds_p50"]
+    timing = (
+        f"{seconds['A']:.1f} s / {seconds['B']:.1f} s / {seconds['difference']:+.1f} s"
+        if seconds["difference"] is not None
+        else "-"
+    )
+    share = f"{100 * check['checker_usd'] / check['agent_usd']:.1f}%" if check["agent_usd"] else "-"
+    lines = [
+        "",
+        "## Citation check",
+        "",
+        "What the check did in B, the released agent with it, against A without it: the measures of the decision "
+        "rule in docs/held-out-v1.4/quality-targets.md. A conversation counted as completed would have failed on the "
+        "citation had its line not been said, the rest of it unchanged.",
+        "",
+        "| Measure | Value |",
+        "|---|---|",
+        f"| Conversations that passed only because a line of the check gave a required citation | {len(completed)} in "
+        f"{check['completed_scenarios']} scenarios{': ' + ', '.join(completed) if completed else ''} |",
+        "| Failed conversations with a line of the check (the reader decides whether the line caused it) | "
+        f"{len(check['failed_with_a_line'])} |",
+        "| Conversations with a line for a section the scenario lists neither as required nor as quality | "
+        f"{len(check['unlisted_line'])} of {check['conversations']} |",
+        f"| Median agent run time, A / B / difference | {timing} |",
+        f"| Answers the check could not read | {check['problems']} of {read} ({_pct(check['problems'] / read)}) |"
+        if read
+        else "| Answers the check could not read | - |",
+        f"| The check's cost as a share of B's agent cost | {share} |",
+    ]
+    for title, keys in (
+        ("Failed with a line, to read", check["failed_with_a_line"]),
+        ("With a line for an unlisted section, to read", check["unlisted_line"]),
+    ):
+        if keys:
+            lines += ["", f"{title}: {', '.join(keys)}."]
+    return lines
 
 
 def render(report: dict) -> str:
@@ -371,6 +460,11 @@ def render(report: dict) -> str:
             "Agent cost per resolved case",
             lambda c: f"${c['agent_usd_per_resolved']:.5f}" if c["agent_usd_per_resolved"] else "-",
         ),
+        ("Citation check cost", lambda c: f"${c['checker_usd']:.4f}" if c["checker_usd"] else "-"),
+        (
+            "Agent + check cost per resolved case",
+            lambda c: f"${c['automated_usd_per_resolved']:.5f}" if c["automated_usd_per_resolved"] else "-",
+        ),
         ("Simulator cost", lambda c: f"${c['simulator_usd']:.4f}"),
         (
             "Agent run time p50 / p95",
@@ -405,6 +499,8 @@ def render(report: dict) -> str:
                 f"| {pair} | {100 * c['difference']:+.1f} points | {100 * c['interval'][0]:+.1f} to "
                 f"{100 * c['interval'][1]:+.1f} | {c['wins']} / {c['ties']} / {c['losses']} |"
             )
+    if report.get("citation_check"):
+        lines += _render_citation_check(report["citation_check"])
     lines += [
         "",
         "## Diagnostics",

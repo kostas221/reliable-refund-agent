@@ -66,19 +66,21 @@ def ready(monkeypatch):
 
 
 def test_what_runs_is_fixed_in_the_code():
-    assert {name: vars(setup) for name, setup in final.CONFIGURATIONS.items()} == {
+    # As the manifest records them: a setup with no citation check has no checker fields.
+    assert {name: final._setup_record(setup) for name, setup in final.CONFIGURATIONS.items()} == {
         "A": {"model": "gpt-6-luna", "reasoning": "none", "configuration": "A"},
         "B": {"model": "gpt-6.1-sol", "reasoning": "low", "configuration": "A"},
         "C": {"model": "gpt-6-luna", "reasoning": "none", "configuration": "C"},
     }
-    assert vars(final.SIMULATOR) == {"model": "gpt-6-luna", "reasoning": "low", "configuration": "A"}
+    assert final._setup_record(final.SIMULATOR) == {"model": "gpt-6-luna", "reasoning": "low", "configuration": "A"}
+    assert not any(setup.citation_check for setup in (*final.CONFIGURATIONS.values(), final.SIMULATOR))
     assert final.plan(["H02", "H01"])[:4] == [("H01", 1, "A"), ("H01", 1, "B"), ("H01", 1, "C"), ("H01", 2, "A")]
     assert len(final.plan([f"H{n:02d}" for n in range(1, 21)])) == 180
 
 
 def test_the_comparison_runs_the_products_model_against_sonnet_with_every_check():
     # docs/held-out-v1.3/protocol.md, section 4: A is the product (Sol low), B the Anthropic model at effort low.
-    assert {name: vars(setup) for name, setup in final.configurations_of("held_out_v1_3").items()} == {
+    assert {name: final._setup_record(s) for name, s in final.configurations_of("held_out_v1_3").items()} == {
         "A": {"model": "gpt-6.1-sol", "reasoning": "low", "configuration": "A"},
         "B": {"model": "claude-sonnet-5-5", "reasoning": "low", "configuration": "A"},
     }
@@ -89,7 +91,7 @@ def test_the_comparison_runs_the_products_model_against_sonnet_with_every_check(
 
 
 def test_the_dry_run_of_the_comparison_writes_both_first_requests_and_sends_nothing(tmp_path, capsys):
-    assert final.main(["--dry-run"]) == 0  # the coming run's set by default
+    assert final.main(["--dry-run", "--set", "held_out_v1_3"]) == 0
     folder = tmp_path / "final-dry-run"
     sol = json.loads((folder / "first-agent-request-A.json").read_text(encoding="utf-8"))
     sonnet = json.loads((folder / "first-agent-request-B.json").read_text(encoding="utf-8"))
@@ -145,7 +147,8 @@ def test_a_held_out_set_that_does_not_match_its_freeze_stops_the_run(ready, monk
 def test_a_run_names_its_set(ready, capsys):
     assert final.main(READY[2:]) == 1
     expected = (
-        "give --set with the held-out set to run: held_out, held_out_v1_1, held_out_v1_2, held_out_v1_3, stress_v1_2"
+        "give --set with the held-out set to run: held_out, held_out_v1_1, held_out_v1_2, held_out_v1_3, "
+        "held_out_v1_4, stress_v1_2"
     )
     assert expected in capsys.readouterr().out
 

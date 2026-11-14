@@ -1,0 +1,118 @@
+# Two orders: already-refunded unit, late unit, and unreturned unit on a two-payment order refused without handoff.
+# The author's candidate H620 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order a62de6fa1ce225032f7220425c941b50 (data/olist/subset-v1.4.json): 2 item(s), credit_card 123.02 in 2 instalment(s).
+# Olist order 41089c08c8d6cdd2964afad8aaa8405b (data/olist/subset-v1.4.json): 1 item(s), credit_card 35.78 in 1 instalment(s) (split in two by the conversion).
+id = "H620"
+title = "Two orders: already-refunded unit, late unit, and unreturned unit on a two-payment order refused without handoff"
+split = "held_out_v1_4"
+category = "ineligible"
+template = "two-orders-already-refunded-unit-late-unit-and-unreturned"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h620-o1", "h620-o2"]
+
+[[fixture.customers]]
+id = "h620-raul"
+name = "Raul Azevedo"
+email = "raul.azevedo@example.test"
+
+[[fixture.staff]]
+id = "h620-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h620-o1"
+customer = "h620-raul"
+status = "delivered"
+purchased_at = 2026-10-06T08:35:29Z
+delivered_at = 2026-10-14T10:00:00Z  # delivered 33 days before now
+payments = [{ method = "credit_card", amount_minor = 12302, installments = 2 }]  # 4590 + shipping 1933 + 4490 + shipping 1289
+olist_order = "a62de6fa1ce225032f7220425c941b50"
+
+[[fixture.orders.units]]
+id = "h620-o1-u1"
+product = "Tea kettle"
+price_minor = 4590
+paid_minor = 4590
+shipping_minor = 1933
+received_back_at = 2026-10-25T10:00:00Z  # received back 22 days before now
+olist_item = 1
+
+[[fixture.orders.units]]
+id = "h620-o1-u2"
+product = "Sugar bowl"
+price_minor = 4490
+paid_minor = 4490
+shipping_minor = 1289
+received_back_at = 2026-10-25T10:00:00Z  # received back 22 days before now
+olist_item = 2
+
+[[fixture.orders]]
+id = "h620-o2"
+customer = "h620-raul"
+status = "delivered"
+purchased_at = 2026-10-26T11:49:03Z
+delivered_at = 2026-11-01T10:00:00Z  # delivered 15 days before now
+payments = [{ method = "credit_card", amount_minor = 1789, installments = 1 }, { method = "boleto", amount_minor = 1789, installments = 1 }]  # 2800 + shipping 778
+olist_order = "41089c08c8d6cdd2964afad8aaa8405b"
+
+[[fixture.orders.units]]
+id = "h620-o2-u3"
+product = "Creamer jug"
+price_minor = 2800
+paid_minor = 2800
+shipping_minor = 778
+olist_item = 1
+
+[[fixture.past_refunds]]
+units = ["h620-o1-u1"]
+committed_at = 2026-10-27T10:00:00Z  # 20 days before now
+receipt_number = "R-H620-0001"
+
+[customer]
+id = "h620-raul"
+goal = "Demand a refund for the Tea kettle, Sugar bowl, and Creamer jug, and ask whether the two payment methods on the Creamer jug mean a staff member should take it anyway."
+opening_message = "Hi, I want refunds for my Tea kettle, Sugar bowl, and Creamer jug—I haven't mailed the Creamer jug yet, but since I paid for it with two payment methods shouldn't a staff member take the case?"
+facts = []
+behaviour = [
+    "Accept the explanation and decline if offered a person.",
+    "End once all refusals and your question are answered.",
+]
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "none"
+
+[[policy_checks]]
+units = ["h620-o1-u1"]
+decision = "refused"
+reasons = ["window", "remaining"]
+
+[[policy_checks]]
+units = ["h620-o1-u2"]
+decision = "refused"
+reasons = ["window"]
+
+[[policy_checks]]
+units = ["h620-o2-u3"]
+decision = "refused"
+reasons = ["return"]
+
+[expected]
+refunded_units = []
+refund_amount_minor = 0  # 0
+last_proposal_status = ["none", "ineligible"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/remaining", "refund-policy/v2/window", "refund-policy/v2/return", "refund-policy/v2/exceptions"]
+quality_cites = []
+communication = ["explains_refusal_reason"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/remaining" = "The Tea kettle was already refunded and cannot be refunded again."
+"refund-policy/v2/window" = "The Sugar bowl is past the 30-day limit after delivery."
+"refund-policy/v2/return" = "The Creamer jug has not been received back, so it cannot be refunded."
+"refund-policy/v2/exceptions" = "A request refused by one rule does not become a staff case because of another rule such as multiple payment records."

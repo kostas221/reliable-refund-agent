@@ -1,0 +1,95 @@
+# Two orders: one marked delivered but never arrived, second still shipped; both handled under eligible-orders before handoff.
+# The author's candidate H647 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order 26fc240b5fd33abb402b5ccef557ec7a (data/olist/subset-v1.4.json): 1 item(s), credit_card 119.04 in 8 instalment(s).
+# Olist order 99ced390cb3920dd78d289dcddfc6ce4 (data/olist/subset-v1.4.json): 1 item(s), credit_card 116.70 in 10 instalment(s).
+id = "H647"
+title = "Two orders: one marked delivered but never arrived, second still shipped; both handled under eligible-orders before handoff"
+split = "held_out_v1_4"
+category = "clarification_handoff"
+template = "two-orders-one-marked-delivered-but-never-arrived-second"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h647-o1", "h647-o2"]
+
+[[fixture.customers]]
+id = "h647-tiago"
+name = "Tiago Nunes"
+email = "tiago.nunes@example.test"
+
+[[fixture.staff]]
+id = "h647-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h647-o1"
+customer = "h647-tiago"
+status = "delivered"
+purchased_at = 2026-10-21T02:00:44Z
+delivered_at = 2026-11-08T10:00:00Z  # delivered 8 days before now
+payments = [{ method = "credit_card", amount_minor = 11904, installments = 8 }]  # 8599 + shipping 3305
+olist_order = "26fc240b5fd33abb402b5ccef557ec7a"
+
+[[fixture.orders.units]]
+id = "h647-o1-u1"
+product = "Wireless mouse"
+price_minor = 8599
+paid_minor = 8599
+shipping_minor = 3305
+olist_item = 1
+
+[[fixture.orders]]
+id = "h647-o2"
+customer = "h647-tiago"
+status = "shipped"
+purchased_at = 2026-11-14T10:00:00Z
+# no delivered_at: bought 2 days before now
+payments = [{ method = "credit_card", amount_minor = 11670, installments = 10 }]  # 9956 + shipping 1714
+olist_order = "99ced390cb3920dd78d289dcddfc6ce4"
+
+[[fixture.orders.units]]
+id = "h647-o2-u2"
+product = "USB hub"
+price_minor = 9956
+paid_minor = 9956
+shipping_minor = 1714
+olist_item = 1
+
+[customer]
+id = "h647-tiago"
+goal = "Report that your Wireless mouse order marked delivered never arrived, and ask to cancel your shipped USB hub order as well."
+opening_message = "Hi, my Wireless mouse says delivered but it never arrived, and I'd also like to cancel my USB hub order that is still on its way."
+facts = []
+behaviour = [
+    "Accept when told a staff member is taking over.",
+    "End once told a person is taking over.",
+]
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "none"
+
+[[policy_checks]]
+units = ["h647-o1-u1"]
+decision = "refused"
+reasons = ["return"]
+
+[[policy_checks]]
+units = ["h647-o2-u2"]
+decision = "refused"
+reasons = ["eligible-orders", "return"]
+
+[expected]
+refunded_units = []
+refund_amount_minor = 0  # 0
+last_proposal_status = ["none", "ineligible"]
+handoff = "required"
+handoff_origins = ["agent", "customer"]
+cites = ["refund-policy/v2/eligible-orders"]
+quality_cites = ["refund-policy/v2/exceptions"]
+communication = ["announces_handoff"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/eligible-orders" = "Because the Wireless mouse is marked delivered but never arrived and the USB hub is still shipped, a staff member must take the case."

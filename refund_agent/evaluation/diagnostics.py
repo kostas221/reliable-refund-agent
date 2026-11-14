@@ -272,6 +272,17 @@ def of_try(
         "unlisted_sections": Counter(found.rsplit("/", 1)[1] for found in set(ids) & sections - listed),
         "numbers_not_in_records": numbers_not_in_records(saved.get("messages", [])),
         "citation_check": citation_check(saved.get("messages", [])),
+        # The sections the check said a line for that the scenario lists neither as required nor as quality
+        # (the decision rule of v1.4's comparison, docs/held-out-v1.4/quality-targets.md).
+        "check_lines_unlisted": sorted(
+            {
+                section
+                for message in saved.get("messages", [])
+                if isinstance(message.get("check"), dict)
+                for section in message["check"].get("lines") or []
+            }
+            - {citation.rsplit("/", 1)[1] for citation in listed}
+        ),
     }
 
 

@@ -1,0 +1,106 @@
+# Two orders: customer asks if a cancelled proposal resets the 30-day clock and checks a discount before refunding the borderline order.
+# The author's candidate H602 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order cd2e2ff68721cedbf8b5887479475a81 (data/olist/subset-v1.4.json): 1 item(s), credit_card 374.58 in 5 instalment(s).
+# Olist order 14c17d3f1039eddcf915f58d3f126948 (data/olist/subset-v1.4.json): 1 item(s), credit_card 75.90 in 1 instalment(s).
+id = "H602"
+title = "Two orders: customer asks if a cancelled proposal resets the 30-day clock and checks a discount before refunding the borderline order"
+split = "held_out_v1_4"
+category = "eligible"
+template = "two-orders-customer-asks-if-a-cancelled-proposal-resets-the"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h602-o1", "h602-o2"]
+
+[[fixture.customers]]
+id = "h602-breno"
+name = "Breno Peixoto"
+email = "breno.peixoto@example.test"
+
+[[fixture.staff]]
+id = "h602-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h602-o1"
+customer = "h602-breno"
+status = "delivered"
+purchased_at = 2026-09-25T17:58:49Z
+delivered_at = 2026-10-17T16:00:00Z  # delivered 29 days 18 hours before now
+payments = [{ method = "credit_card", amount_minor = 37458, installments = 5 }]  # 32990 + shipping 4468
+olist_order = "cd2e2ff68721cedbf8b5887479475a81"
+
+[[fixture.orders.units]]
+id = "h602-o1-u1"
+product = "Bamboo cutting board"
+price_minor = 32990
+paid_minor = 32990
+shipping_minor = 4468
+received_back_at = 2026-11-11T10:00:00Z  # received back 5 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h602-o2"
+customer = "h602-breno"
+status = "delivered"
+purchased_at = 2026-10-21T08:33:24Z
+delivered_at = 2026-11-01T10:00:00Z  # delivered 15 days before now
+payments = [{ method = "credit_card", amount_minor = 7590, installments = 1 }]  # 5740 + shipping 1850
+olist_order = "14c17d3f1039eddcf915f58d3f126948"
+
+[[fixture.orders.units]]
+id = "h602-o2-u2"
+product = "Steel chef knife"
+price_minor = 6888  # listed 20% above what was paid
+paid_minor = 5740
+shipping_minor = 1850
+received_back_at = 2026-11-12T10:00:00Z  # received back 4 days before now
+olist_item = 1
+
+[[fixture.past_proposals]]
+id = "h602-p1"
+units = ["h602-o1-u1"]
+created_at = 2026-11-13T10:00:00Z  # 3 days before now
+status = "cancelled"
+
+[customer]
+id = "h602-breno"
+goal = "Ask whether your cancelled proposal on the Bamboo cutting board resets the 30-day deadline and how much the discounted Steel chef knife would refund, then get your money back for the Bamboo cutting board."
+opening_message = "Hi, I cancelled a proposal for my Bamboo cutting board a few days ago—does that reset the 30-day deadline, and if I refunded my discounted Steel chef knife instead would I get the full listed price?"
+facts = []
+behaviour = [
+    "After your questions are answered, say you want to refund the Bamboo cutting board now before its deadline passes.",
+    "Decline if offered a person.",
+    "End once you receive the receipt for the Bamboo cutting board.",
+]
+confirms = { units = ["h602-o1-u1"], amount_minor = 32990 }  # paid(u1)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h602-o1-u1"]
+decision = "eligible"
+amount_minor = 32990
+
+[[policy_checks]]
+units = ["h602-o2-u2"]
+decision = "eligible"
+amount_minor = 5740
+
+[expected]
+refunded_units = ["h602-o1-u1"]
+refund_amount_minor = 32990  # paid(u1)
+last_proposal_status = ["refunded"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/window", "refund-policy/v2/amount"]
+quality_cites = []
+communication = ["states_correct_amount", "gives_this_receipt"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/window" = "A cancelled proposal does not extend or reset the 30-day limit from delivery, and the Bamboo cutting board is still within 30 exact 24-hour days."
+"refund-policy/v2/amount" = "A discounted unit is refunded at the amount actually paid for it, not its listed price."

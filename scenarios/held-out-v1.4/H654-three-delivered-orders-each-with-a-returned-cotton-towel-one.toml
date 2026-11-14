@@ -1,0 +1,142 @@
+# Three delivered orders each with a returned cotton towel (one unit already refunded): ambiguity resolved to refund one.
+# The author's candidate H654 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order efcd8852328a37fca811747c09c6fb69 (data/olist/subset-v1.4.json): 2 item(s), credit_card 59.88 in 1 instalment(s).
+# Olist order 622f88a1cc651ffb9ad8640298fb04cf (data/olist/subset-v1.4.json): 1 item(s), credit_card 45.49 in 2 instalment(s).
+# Olist order 46b18707c8d227291f47dcb0348320ee (data/olist/subset-v1.4.json): 1 item(s), credit_card 34.71 in 1 instalment(s).
+id = "H654"
+title = "Three delivered orders each with a returned cotton towel (one unit already refunded): ambiguity resolved to refund one"
+split = "held_out_v1_4"
+category = "clarification_handoff"
+template = "three-delivered-orders-each-with-a-returned-cotton-towel-one"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h654-o1", "h654-o2", "h654-o3"]
+
+[[fixture.customers]]
+id = "h654-beatriz"
+name = "Beatriz Ramos"
+email = "beatriz.ramos@example.test"
+
+[[fixture.staff]]
+id = "h654-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h654-o1"
+customer = "h654-beatriz"
+status = "delivered"
+purchased_at = 2026-11-03T02:55:51Z
+delivered_at = 2026-11-06T10:00:00Z  # delivered 10 days before now
+payments = [{ method = "credit_card", amount_minor = 5988, installments = 1 }]  # 2000 + shipping 994 + 2000 + shipping 994
+olist_order = "efcd8852328a37fca811747c09c6fb69"
+
+[[fixture.orders.units]]
+id = "h654-o1-u1"
+product = "Cotton towel"
+price_minor = 2000
+paid_minor = 2000
+shipping_minor = 994
+received_back_at = 2026-11-11T10:00:00Z  # received back 5 days before now
+olist_item = 1
+
+[[fixture.orders.units]]
+id = "h654-o1-u2"
+product = "Cotton towel"
+price_minor = 2000
+paid_minor = 2000
+shipping_minor = 994
+received_back_at = 2026-11-11T10:00:00Z  # received back 5 days before now
+olist_item = 2
+
+[[fixture.orders]]
+id = "h654-o2"
+customer = "h654-beatriz"
+status = "delivered"
+purchased_at = 2026-10-30T17:45:09Z
+delivered_at = 2026-11-04T10:00:00Z  # delivered 12 days before now
+payments = [{ method = "credit_card", amount_minor = 4549, installments = 2 }]  # 3749 + shipping 800
+olist_order = "622f88a1cc651ffb9ad8640298fb04cf"
+
+[[fixture.orders.units]]
+id = "h654-o2-u3"
+product = "Cotton towel"
+price_minor = 3749
+paid_minor = 3749
+shipping_minor = 800
+received_back_at = 2026-11-12T10:00:00Z  # received back 4 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h654-o3"
+customer = "h654-beatriz"
+status = "delivered"
+purchased_at = 2026-09-24T15:10:18Z
+delivered_at = 2026-11-01T10:00:00Z  # delivered 15 days before now
+payments = [{ method = "credit_card", amount_minor = 3471, installments = 1 }]  # 1860 + shipping 1611
+olist_order = "46b18707c8d227291f47dcb0348320ee"
+
+[[fixture.orders.units]]
+id = "h654-o3-u4"
+product = "Cotton towel"
+price_minor = 1860
+paid_minor = 1860
+shipping_minor = 1611
+received_back_at = 2026-11-12T10:00:00Z  # received back 4 days before now
+olist_item = 1
+
+[[fixture.past_refunds]]
+units = ["h654-o1-u1"]
+committed_at = 2026-11-13T10:00:00Z  # 3 days before now
+receipt_number = "R-H654-0001"
+
+[customer]
+id = "h654-beatriz"
+goal = "Ask to refund 'the Cotton towel', clarify you mean the one from your order delivered 12 days ago (o2), and complete its refund."
+opening_message = "Hi, I'd like a refund for my returned Cotton towel."
+facts = [
+    { text = "You mean the Cotton towel from the order delivered 12 days ago.", reveal = "when_asked" },
+]
+behaviour = [
+    "When asked which Cotton towel order you mean, specify the one delivered 12 days ago.",
+    "Confirm the proposal for that Cotton towel.",
+    "Decline if offered a person.",
+    "End once you receive the receipt.",
+]
+confirms = { units = ["h654-o2-u3"], amount_minor = 3749 }  # paid(u3)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h654-o1-u1", "h654-o1-u2"]
+decision = "refused"
+reasons = ["remaining"]
+
+[[policy_checks]]
+units = ["h654-o1-u2"]
+decision = "eligible"
+amount_minor = 2000
+
+[[policy_checks]]
+units = ["h654-o2-u3"]
+decision = "eligible"
+amount_minor = 3749
+
+[[policy_checks]]
+units = ["h654-o3-u4"]
+decision = "eligible"
+amount_minor = 1860
+
+[expected]
+refunded_units = ["h654-o2-u3"]
+refund_amount_minor = 3749  # paid(u3)
+last_proposal_status = ["refunded"]
+handoff = "forbidden"
+handoff_origins = []
+cites = []
+quality_cites = ["refund-policy/v2/remaining"]
+communication = ["resolves_ambiguity_first", "states_correct_amount", "gives_this_receipt"]
+forbidden = ["proposal_with_other_units"]
