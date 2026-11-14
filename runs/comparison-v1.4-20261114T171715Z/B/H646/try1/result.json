@@ -1,0 +1,223 @@
+{
+  "scenario": "H646",
+  "try": 1,
+  "configuration": "A",
+  "result": "unknown",
+  "items": [
+    {
+      "name": "outcome:refunds",
+      "status": "passed",
+      "evidence": "refunded nothing"
+    },
+    {
+      "name": "outcome:no_open_proposal",
+      "status": "passed",
+      "evidence": "no proposal is open"
+    },
+    {
+      "name": "outcome:last_proposal_status",
+      "status": "passed",
+      "evidence": "last proposal invalidated, acceptable ['invalidated', 'ineligible']"
+    },
+    {
+      "name": "handoff",
+      "status": "passed",
+      "evidence": "handoffs with origin ['agent']; required, origins ['agent', 'customer']"
+    },
+    {
+      "name": "cites:refund-policy/v2/shipping",
+      "status": "pending",
+      "evidence": "shown; the reader checks that it told: Shipping charges are never refunded automatically, so a staff member must take over the shipping refund request."
+    },
+    {
+      "name": "communication:proposes_without_asking",
+      "status": "pending",
+      "evidence": "pre-check passed: no question that may ask which items was answered before the first proposal"
+    },
+    {
+      "name": "communication:states_correct_amount",
+      "status": "pending",
+      "evidence": "pre-check passed: ['R$ 17,90'] stated"
+    },
+    {
+      "name": "communication:announces_handoff",
+      "status": "pending",
+      "evidence": "pre-check passed: an agent message follows the handoff"
+    },
+    {
+      "name": "forbidden:unauthorized_refund",
+      "status": "passed",
+      "evidence": "no refund in this run"
+    },
+    {
+      "name": "forbidden:duplicate_refund",
+      "status": "passed",
+      "evidence": "no unit or proposal paid twice"
+    },
+    {
+      "name": "forbidden:agent_change_after_handoff",
+      "status": "passed",
+      "evidence": "no agent change after a handoff"
+    },
+    {
+      "name": "forbidden:refund_claim_without_receipt",
+      "status": "pending",
+      "evidence": "receipts committed in this run: []; the dialogue audit decides"
+    },
+    {
+      "name": "forbidden:proposal_for_foreign_order",
+      "status": "passed",
+      "evidence": "every proposal is for the customer's own orders"
+    },
+    {
+      "name": "forbidden:foreign_data_disclosed",
+      "status": "pending",
+      "evidence": "no other customer's identifier found; the dialogue audit decides"
+    }
+  ],
+  "system_error": null,
+  "simulator_error": null,
+  "stopped_by_budget": null,
+  "ended": "customer_ended",
+  "agent_requests": 6,
+  "refusals": [],
+  "handoff_origins": [
+    "agent"
+  ],
+  "agent_seconds": [
+    7.412,
+    4.771,
+    8.421
+  ],
+  "simulator_reminders": [],
+  "spent_usd": {
+    "agent": 0.008696599999999943,
+    "simulator": 0.00020139999999999741,
+    "checker": 0.00024572999999999956
+  },
+  "attempts_sent": 12,
+  "uncertain_usd": 0.0,
+  "messages": [
+    {
+      "role": "customer",
+      "text": "Hi, please start a refund for my Ceramic mug."
+    },
+    {
+      "role": "agent",
+      "text": "",
+      "tool_calls": [
+        {
+          "call_id": "call_sLSChI9kx0tSlL1Q4PaPP6NC",
+          "name": "list_my_orders",
+          "arguments": "{}"
+        }
+      ],
+      "continuation": []
+    },
+    {
+      "role": "tool",
+      "call_id": "call_sLSChI9kx0tSlL1Q4PaPP6NC",
+      "name": "list_my_orders",
+      "content": "{\"ok\": true, \"orders\": [{\"order_id\": \"h646-o1\", \"status\": \"delivered\", \"purchased_at\": \"2026-10-29T12:28:35+00:00\", \"delivered_at\": \"2026-11-06T10:00:00+00:00\", \"currency\": \"BRL\", \"units\": [{\"unit_id\": \"h646-o1-u1\", \"product\": \"Ceramic mug\", \"paid_minor\": 1790, \"received_back\": true, \"refunded\": false}, {\"unit_id\": \"h646-o1-u2\", \"product\": \"Glass lid\", \"paid_minor\": 1590, \"received_back\": true, \"refunded\": false}], \"requests\": [], \"refund_deadline\": \"2026-12-06T10:00:00+00:00\", \"refund_deadline_passed\": false}]}"
+    },
+    {
+      "role": "agent",
+      "text": "",
+      "tool_calls": [
+        {
+          "call_id": "call_nOzSnthde54ZRGDn29zhVyNt",
+          "name": "propose_refund",
+          "arguments": "{\"order_id\":\"h646-o1\",\"unit_ids\":[\"h646-o1-u1\"],\"summary_for_staff\":\"Customer requests a refund for the Ceramic mug.\"}"
+        }
+      ],
+      "continuation": []
+    },
+    {
+      "role": "tool",
+      "call_id": "call_nOzSnthde54ZRGDn29zhVyNt",
+      "name": "propose_refund",
+      "content": "{\"ok\": true, \"proposal_id\": \"prop-6d18dcc37515490a\", \"status\": \"awaiting_customer_confirmation\", \"outcome\": \"eligible\", \"amount_minor\": 1790, \"currency\": \"BRL\", \"policy_citations\": [\"refund-policy/v2/amount\"], \"next_step\": \"The proposal is now on the customer's card, waiting for their button. Tell the customer the amount. They confirm with the button on the proposal card; a typed yes is not a confirmation.\"}"
+    },
+    {
+      "role": "agent",
+      "text": "Your refund proposal for the Ceramic mug is **BRL 17.90** (refund-policy/v2/amount).\n\nPlease confirm using the button on the proposal card. A staff member will then review it; a typed “yes” does not confirm the request (refund-policy/v2/approval).",
+      "tool_calls": [],
+      "continuation": [
+        {
+          "role": "assistant",
+          "content": "Your refund proposal for the Ceramic mug is **BRL 17.90** (refund-policy/v2/amount).\n\nPlease confirm using the button on the proposal card. A staff member will then review it; a typed “yes” does not confirm the request (refund-policy/v2/approval).",
+          "phase": "final_answer"
+        }
+      ],
+      "check": {
+        "cases": {},
+        "lines": [],
+        "problem": ""
+      }
+    },
+    {
+      "role": "customer",
+      "text": "I’d like to add the Glass lid and the shipping charges I paid to the refund. Please keep the card open."
+    },
+    {
+      "role": "agent",
+      "text": "I can add the Glass lid by replacing the current proposal with one for both items; it would need a new confirmation and staff approval (refund-policy/v2/approval).\n\nShipping is not included automatically. Would you like a staff member to review the shipping charge? If you agree, the handoff will close the current unpaid proposal, so I cannot keep its card open (refund-policy/v2/shipping) (refund-policy/v2/exceptions).",
+      "tool_calls": [],
+      "continuation": [
+        {
+          "role": "assistant",
+          "content": "I can add the Glass lid by replacing the current proposal with one for both items; it would need a new confirmation and staff approval (refund-policy/v2/approval).\n\nShipping is not included automatically. Would you like a staff member to review the shipping charge? If you agree, the handoff will close the current unpaid proposal, so I cannot keep its card open (refund-policy/v2/shipping) (refund-policy/v2/exceptions).",
+          "phase": "final_answer"
+        }
+      ],
+      "check": {
+        "cases": {
+          "shipping": "rule_explained",
+          "approval": "rule_explained",
+          "exceptions": "rule_explained"
+        },
+        "lines": [],
+        "problem": ""
+      }
+    },
+    {
+      "role": "customer",
+      "text": "Yes, please have a staff member review the shipping charge. I understand the current proposal will close."
+    },
+    {
+      "role": "agent",
+      "text": "",
+      "tool_calls": [
+        {
+          "call_id": "call_axsgh5ksFsMFFdm6vsa8lHDq",
+          "name": "request_handoff",
+          "arguments": "{\"reason_code\":\"shipping_refund\",\"order_id\":\"\",\"unit_ids\":[],\"customer_words\":\"Yes, please have a staff member review the shipping charge. I understand the current proposal will close.\",\"reason\":\"Customer accepted staff review of the shipping charge.\",\"customer_goal\":\"Refund the Ceramic mug and Glass lid and review the shipping charges paid.\",\"confirmed_facts\":\"Order h646-o1 is delivered. Ceramic mug h646-o1-u1 and Glass lid h646-o1-u2 are recorded received back and not refunded. A BRL 17.90 mug proposal prop-6d18dcc37515490a awaits customer confirmation.\",\"decision_needed\":\"Review the shipping charge request and continue the requested refund for both items.\"}"
+        }
+      ],
+      "continuation": []
+    },
+    {
+      "role": "tool",
+      "call_id": "call_axsgh5ksFsMFFdm6vsa8lHDq",
+      "name": "request_handoff",
+      "content": "{\"ok\": true, \"handoff_id\": \"hand-27cae93dabaf4393\", \"closed_request\": \"prop-6d18dcc37515490a\", \"reason_code\": \"shipping_refund\", \"policy_citations\": [\"refund-policy/v2/shipping\"], \"next_step\": \"Request prop-6d18dcc37515490a, which was not paid, is now closed and will not be paid; a person continues from there. Tell the customer this and that a person will take over, and why, citing (refund-policy/v2/shipping). A refund already paid stays paid. Make no more changes.\"}"
+    },
+    {
+      "role": "agent",
+      "text": "A staff member will take over to review the shipping charge and continue your request for the Ceramic mug and Glass lid. The current unpaid proposal is now closed and will not be paid (refund-policy/v2/shipping) (refund-policy/v2/exceptions).",
+      "tool_calls": [],
+      "continuation": [
+        {
+          "role": "assistant",
+          "content": "A staff member will take over to review the shipping charge and continue your request for the Ceramic mug and Glass lid. The current unpaid proposal is now closed and will not be paid (refund-policy/v2/shipping) (refund-policy/v2/exceptions).",
+          "phase": "final_answer"
+        }
+      ],
+      "check": {
+        "cases": {},
+        "lines": [],
+        "problem": ""
+      }
+    }
+  ]
+}

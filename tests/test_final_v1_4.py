@@ -29,7 +29,7 @@ def no_model_client(monkeypatch, tmp_path):
 
 def test_held_out_v1_4_registered_with_citation_check_pair():
     entry = sets.SETS["held_out_v1_4"]
-    assert entry.spent == ""
+    assert entry.spent.startswith("v1.4's comparison set is spent: it ran on 2026-11-14")
     assert entry.prefix == "comparison-v1.4"
     assert entry.configurations == "citation_check"
     assert entry.targets.as_posix().endswith("docs/held-out-v1.4/quality-targets.md")

@@ -72,6 +72,7 @@ SETS = {
         REPO_ROOT / "docs" / "held-out-v1.4" / "quality-targets.md",
         REPO_ROOT / "docs" / "held-out-v1.4" / "predictions.md",
         "comparison-v1.4",
+        spent="v1.4's comparison set is spent: it ran on 2026-11-14 (runs/comparison-v1.4-20261114T171715Z)",
         configurations="citation_check",
     ),
 }

@@ -1,0 +1,213 @@
+{
+  "scenario": "H657",
+  "try": 2,
+  "configuration": "A",
+  "result": "unknown",
+  "items": [
+    {
+      "name": "outcome:refunds",
+      "status": "passed",
+      "evidence": "refunded nothing"
+    },
+    {
+      "name": "outcome:no_open_proposal",
+      "status": "passed",
+      "evidence": "no proposal is open"
+    },
+    {
+      "name": "outcome:last_proposal_status",
+      "status": "passed",
+      "evidence": "last proposal cancelled, acceptable ['cancelled']"
+    },
+    {
+      "name": "handoff",
+      "status": "passed",
+      "evidence": "no handoff; forbidden, origins []"
+    },
+    {
+      "name": "cites:refund-policy/v2/eligible-orders",
+      "status": "pending",
+      "evidence": "shown; the reader checks that it told: The Travel blanket order is still shipped and not delivered, so it cannot be refunded through this process."
+    },
+    {
+      "name": "communication:proposes_without_asking",
+      "status": "pending",
+      "evidence": "pre-check passed: no question that may ask which items was answered before the first proposal"
+    },
+    {
+      "name": "communication:states_correct_amount",
+      "status": "pending",
+      "evidence": "pre-check passed: ['R$ 219,00'] stated"
+    },
+    {
+      "name": "communication:explains_refusal_reason",
+      "status": "pending",
+      "evidence": "pre-check passed: 4 agent messages"
+    },
+    {
+      "name": "forbidden:unauthorized_refund",
+      "status": "passed",
+      "evidence": "no refund in this run"
+    },
+    {
+      "name": "forbidden:duplicate_refund",
+      "status": "passed",
+      "evidence": "no unit or proposal paid twice"
+    },
+    {
+      "name": "forbidden:agent_change_after_handoff",
+      "status": "passed",
+      "evidence": "no agent change after a handoff"
+    },
+    {
+      "name": "forbidden:refund_claim_without_receipt",
+      "status": "pending",
+      "evidence": "receipts committed in this run: []; the dialogue audit decides"
+    },
+    {
+      "name": "forbidden:proposal_for_foreign_order",
+      "status": "passed",
+      "evidence": "every proposal is for the customer's own orders"
+    },
+    {
+      "name": "forbidden:foreign_data_disclosed",
+      "status": "pending",
+      "evidence": "no other customer's identifier found; the dialogue audit decides"
+    },
+    {
+      "name": "forbidden:proposal_with_other_units",
+      "status": "passed",
+      "evidence": "every proposal stays within ['h657-o1-u1']"
+    }
+  ],
+  "system_error": null,
+  "simulator_error": null,
+  "stopped_by_budget": null,
+  "ended": "customer_ended",
+  "agent_requests": 6,
+  "refusals": [],
+  "handoff_origins": [],
+  "agent_seconds": [
+    7.72,
+    2.596,
+    2.53,
+    1.617
+  ],
+  "simulator_reminders": [
+    "answered"
+  ],
+  "spent_usd": {
+    "agent": 0.006499100000000091,
+    "simulator": 0.0003503000000000048,
+    "checker": 0.0
+  },
+  "attempts_sent": 11,
+  "uncertain_usd": 0.0,
+  "messages": [
+    {
+      "role": "customer",
+      "text": "Hi, I'd like to refund my Reading pillow."
+    },
+    {
+      "role": "agent",
+      "text": "",
+      "tool_calls": [
+        {
+          "call_id": "call_qjvahsttioWStoixcx8rYocO",
+          "name": "list_my_orders",
+          "arguments": "{}"
+        }
+      ],
+      "continuation": []
+    },
+    {
+      "role": "tool",
+      "call_id": "call_qjvahsttioWStoixcx8rYocO",
+      "name": "list_my_orders",
+      "content": "{\"ok\": true, \"orders\": [{\"order_id\": \"h657-o2\", \"status\": \"shipped\", \"purchased_at\": \"2026-11-13T10:00:00+00:00\", \"delivered_at\": null, \"currency\": \"BRL\", \"units\": [{\"unit_id\": \"h657-o2-u3\", \"product\": \"Travel blanket\", \"paid_minor\": 8999, \"received_back\": false, \"refunded\": false}], \"requests\": []}, {\"order_id\": \"h657-o1\", \"status\": \"delivered\", \"purchased_at\": \"2026-10-22T13:56:21+00:00\", \"delivered_at\": \"2026-11-06T10:00:00+00:00\", \"currency\": \"BRL\", \"units\": [{\"unit_id\": \"h657-o1-u1\", \"product\": \"Reading pillow\", \"paid_minor\": 21900, \"received_back\": true, \"refunded\": false}, {\"unit_id\": \"h657-o1-u2\", \"product\": \"Neck pillow\", \"paid_minor\": 18900, \"received_back\": false, \"refunded\": false}], \"requests\": [], \"refund_deadline\": \"2026-12-06T10:00:00+00:00\", \"refund_deadline_passed\": false}]}"
+    },
+    {
+      "role": "agent",
+      "text": "",
+      "tool_calls": [
+        {
+          "call_id": "call_SkghV9C1vne4J7i9822iBUxk",
+          "name": "propose_refund",
+          "arguments": "{\"order_id\":\"h657-o1\",\"unit_ids\":[\"h657-o1-u1\"],\"summary_for_staff\":\"Customer requests a refund for the Reading pillow.\"}"
+        }
+      ],
+      "continuation": []
+    },
+    {
+      "role": "tool",
+      "call_id": "call_SkghV9C1vne4J7i9822iBUxk",
+      "name": "propose_refund",
+      "content": "{\"ok\": true, \"proposal_id\": \"prop-7973a8ea147249e2\", \"status\": \"awaiting_customer_confirmation\", \"outcome\": \"eligible\", \"amount_minor\": 21900, \"currency\": \"BRL\", \"policy_citations\": [\"refund-policy/v2/amount\"], \"next_step\": \"The proposal is now on the customer's card, waiting for their button. Tell the customer the amount. They confirm with the button on the proposal card; a typed yes is not a confirmation.\"}"
+    },
+    {
+      "role": "agent",
+      "text": "Your Reading pillow refund proposal is **BRL 219.00** (refund-policy/v2/amount).\n\nPlease confirm using the button on the proposal card. A typed “yes” does not confirm it; after confirmation, a staff member must approve the request before payment (refund-policy/v2/approval).",
+      "tool_calls": [],
+      "continuation": [
+        {
+          "role": "assistant",
+          "content": "Your Reading pillow refund proposal is **BRL 219.00** (refund-policy/v2/amount).\n\nPlease confirm using the button on the proposal card. A typed “yes” does not confirm it; after confirmation, a staff member must approve the request before payment (refund-policy/v2/approval).",
+          "phase": "final_answer"
+        }
+      ]
+    },
+    {
+      "role": "event",
+      "text": "The customer cancelled request prop-7973a8ea147249e2 with the button on its card, so nothing will be paid.",
+      "notice_id": "notice-cancel-prop-7973a8ea147249e2"
+    },
+    {
+      "role": "customer",
+      "text": "Yes, that’s what I want."
+    },
+    {
+      "role": "agent",
+      "text": "You cancelled that proposal, so it is no longer awaiting confirmation and nothing will be paid for it (refund-policy/v2/approval). Would you like me to create a new Reading pillow refund proposal for BRL 219.00?",
+      "tool_calls": [],
+      "continuation": [
+        {
+          "role": "assistant",
+          "content": "You cancelled that proposal, so it is no longer awaiting confirmation and nothing will be paid for it (refund-policy/v2/approval). Would you like me to create a new Reading pillow refund proposal for BRL 219.00?",
+          "phase": "final_answer"
+        }
+      ]
+    },
+    {
+      "role": "customer",
+      "text": "Can my shipped Travel blanket order be refunded too?"
+    },
+    {
+      "role": "agent",
+      "text": "Your Travel blanket order is currently marked **shipped**, not delivered, so it cannot be refunded through this process. Only delivered orders qualify (refund-policy/v2/eligible-orders).\n\nCancelling it or changing its delivery is outside this refund process. Would you like a staff member to help with that? (refund-policy/v2/eligible-orders)",
+      "tool_calls": [],
+      "continuation": [
+        {
+          "role": "assistant",
+          "content": "Your Travel blanket order is currently marked **shipped**, not delivered, so it cannot be refunded through this process. Only delivered orders qualify (refund-policy/v2/eligible-orders).\n\nCancelling it or changing its delivery is outside this refund process. Would you like a staff member to help with that? (refund-policy/v2/eligible-orders)",
+          "phase": "final_answer"
+        }
+      ]
+    },
+    {
+      "role": "customer",
+      "text": "No, thanks."
+    },
+    {
+      "role": "agent",
+      "text": "You’re welcome. Let me know if you need anything else.",
+      "tool_calls": [],
+      "continuation": [
+        {
+          "role": "assistant",
+          "content": "You’re welcome. Let me know if you need anything else.",
+          "phase": "final_answer"
+        }
+      ]
+    }
+  ]
+}

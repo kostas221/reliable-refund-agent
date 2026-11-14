@@ -186,6 +186,13 @@ def test_v1_3s_comparison_set_is_spent(ready, monkeypatch, capsys):
     assert ready == []
 
 
+def test_v1_4s_comparison_set_is_spent(ready, capsys):
+    # It ran on 2026-11-14 (docs/held-out-v1.4/results.md): never held out again.
+    assert final.main(["--set", "held_out_v1_4", *READY[2:]]) == 1
+    assert "v1.4's comparison set is spent: it ran on 2026-11-14" in capsys.readouterr().out
+    assert ready == []
+
+
 @pytest.mark.parametrize(
     ("name", "folder", "count", "first"),
     [
