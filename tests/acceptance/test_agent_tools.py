@@ -1061,6 +1061,38 @@ def test_a_yes_to_the_question_that_named_the_item_counts_although_a_fact_line_c
     assert made.get("status") == "awaiting_customer_confirmation", made
 
 
+# Relative dates (v1.5, plan change log 2026-11-15): in D174 of the v1.5 run the agent read "the order delivered 12
+# days ago" as h654-o2, and the check refused it (3 of 3 tries). D174: now 16 November; h654-o1 placed 3 November and
+# delivered 6 November, h654-o2 placed 30 October and delivered 4 November, h654-o3 placed 24 September and delivered
+# 1 November.
+
+
+@pytest.mark.parametrize("configuration", ["A", "C"])
+def test_the_order_delivered_n_days_ago_is_named_by_those_words(db, configuration):
+    ctx = agent_for(db, "D174", configuration)
+    said(ctx, "Hi, I'd like a refund for my returned Cotton towel.")
+    said(ctx, "Which Cotton towel would you like refunded: h654-o1, h654-o2 or h654-o3?", author="agent")
+    said(ctx, "The Cotton towel from the order delivered 12 days ago.")
+    made = call(ctx, "propose_refund", order_id="h654-o2", unit_ids=["h654-o2-u3"])
+    assert made.get("status") == "awaiting_customer_confirmation", made
+
+
+def test_a_day_no_order_has_still_waits_for_the_customers_words(db):
+    ctx = agent_for(db, "D174")
+    said(ctx, "Hi, I'd like a refund for my returned Cotton towel.")
+    said(ctx, "The one from my order delivered 11 days ago.")
+    refused = call(ctx, "propose_refund", order_id="h654-o2", unit_ids=["h654-o2-u3"])
+    assert refused["refused"] == "units_named", refused
+
+
+def test_the_days_count_from_the_message_not_from_the_proposal(db):
+    ctx = agent_for(db, "D174")
+    said(ctx, "The Cotton towel from the order delivered 12 days ago.")  # written on 16 November: 4 November
+    next_day = replace(ctx, clock=lambda: datetime(2026, 11, 17, 9, 0, tzinfo=UTC))
+    made = call(next_day, "propose_refund", order_id="h654-o2", unit_ids=["h654-o2-u3"])
+    assert made.get("status") == "awaiting_customer_confirmation", made
+
+
 @pytest.mark.parametrize("configuration", ["A", "C"])
 def test_products_of_different_names_the_words_fit_equally_wait_for_the_customers_words(db, configuration):
     # v1.3 repair 2 (plan change log, 2026-10-31): H281 of v1.2's final run, both black accessories proposed for "the

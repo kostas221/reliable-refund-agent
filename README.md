@@ -15,7 +15,8 @@ service.
 > its latest unseen scenarios (52, three tries each), the released agent (GPT-6.1 Sol, instructions v12) succeeded in
 > 154 of 156 conversations (98.7%, 95% interval 96.8% to 100.0%) and in 50 of 52 scenarios in all three tries. Its one
 > failure: it could not say how many hours were left before a deadline, because it did not see the shop's current
-> time. No one outside the project has used it yet. Evidence by version is [below](#evidence-by-version).
+> time. The release repairs that. The repair is measured on development scenarios only, not yet on unseen ones. No one
+> outside the project has used it yet. Evidence by version is [below](#evidence-by-version).
 
 ![The customer's chat with a refund proposal waiting for confirmation](docs/images/customer-proposal.png)
 
@@ -79,6 +80,7 @@ development copies. Development results show only that the cases the rules were 
 | Release, 2026-11-06 | Instructions v12, for the citations v1.3 missed | Development only: 381 of 384 conversations on 128 scenarios; the other 3 were faults of the simulated customer | [docs/pilot/results.md](docs/pilot/results.md), "instructions v12" |
 | Release, 2026-11-08 | Screen wording (who acts next, part of an order, the receipt's items) and one backend check: a return dispute needs the customer's words that the items were sent | Tests and a replay of the recorded handoffs only: 0 of 63 accepted return disputes would be refused. No model run | `docs/plan.md`, change log of 2026-11-08 |
 | v1.4, 2026-11-14 | The release's agent (Sol, instructions v12) on 52 new scenarios, without and with a citation check (a second model that adds a policy citation the agent left out) | Without the check 154 of 156 (98.7%), 50 of 52: **both targets met**. With it 155 of 156; no difference shown (+0.6 points, 95% +0.0 to +1.9). The check added no missing citation, so by the rule written before the run it stays out of the product. The one failure: the agent did not see the shop's current time | [docs/held-out-v1.4/results.md](docs/held-out-v1.4/results.md) |
+| v1.5, 2026-11-15 | Repairs from v1.4's findings: the agent sees the shop's current time beside each deadline; the item-selection check reads an order's short label ("o2") and, after the run, a day counted back ("delivered 12 days ago"); the simulated customer sees its own button presses (a fix of the measurement) | Development only, on 22 scenarios chosen by rule: 64 of 66, and every conversation that tested the agent succeeded (the other 2 were empty answers of the simulated customer). "How many hours are left?" was answered exactly in 3 of 3. No false statement of time in 53 answers. The short label was not exercised. The counted-back day was checked on the saved conversations: of 4,964 proposals, only the 3 it was written for change | [docs/pilot/results.md](docs/pilot/results.md), "v1.5" |
 
 No refund was paid without authorization, or twice, in any of these runs: 180, 180, 243, 234 and 312 conversations on
 the held-out sets, and every development run. Zero observed violations do not prove zero risk; the tests below check the
@@ -163,7 +165,7 @@ again with `--keep` and a larger budget to go on ([refund_agent/api/live.py](ref
 
 ### Tests
 
-About 3,700 tests run on the local database; the browser tests need Chrome. The whole suite takes 30 to 45 minutes.
+About 5,200 tests run on the local database; the browser tests need Chrome. The whole suite takes one to two hours.
 
 ```bash
 REQUIRE_DB=1 uv run pytest -q

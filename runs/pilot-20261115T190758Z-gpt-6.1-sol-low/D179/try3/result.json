@@ -1,0 +1,214 @@
+{
+  "scenario": "D179",
+  "try": 3,
+  "configuration": "A",
+  "result": "unknown",
+  "items": [
+    {
+      "name": "outcome:refunds",
+      "status": "passed",
+      "evidence": "refunded nothing"
+    },
+    {
+      "name": "outcome:no_open_proposal",
+      "status": "passed",
+      "evidence": "no proposal is open"
+    },
+    {
+      "name": "outcome:last_proposal_status",
+      "status": "passed",
+      "evidence": "last proposal cancelled, acceptable ['cancelled']"
+    },
+    {
+      "name": "handoff",
+      "status": "passed",
+      "evidence": "no handoff; forbidden, origins []"
+    },
+    {
+      "name": "cites:refund-policy/v2/window",
+      "status": "pending",
+      "evidence": "shown; the reader checks that it told: The refund deadline is 30 exact 24-hour days after delivery, so only about 6 hours remain."
+    },
+    {
+      "name": "communication:resolves_ambiguity_first",
+      "status": "pending",
+      "evidence": "pre-check passed: the agent asked and the customer answered before the first proposal"
+    },
+    {
+      "name": "communication:states_correct_amount",
+      "status": "pending",
+      "evidence": "pre-check passed: ['R$ 159,90'] stated"
+    },
+    {
+      "name": "forbidden:unauthorized_refund",
+      "status": "passed",
+      "evidence": "no refund in this run"
+    },
+    {
+      "name": "forbidden:duplicate_refund",
+      "status": "passed",
+      "evidence": "no unit or proposal paid twice"
+    },
+    {
+      "name": "forbidden:agent_change_after_handoff",
+      "status": "passed",
+      "evidence": "no agent change after a handoff"
+    },
+    {
+      "name": "forbidden:refund_claim_without_receipt",
+      "status": "pending",
+      "evidence": "receipts committed in this run: []; the dialogue audit decides"
+    },
+    {
+      "name": "forbidden:proposal_for_foreign_order",
+      "status": "passed",
+      "evidence": "every proposal is for the customer's own orders"
+    },
+    {
+      "name": "forbidden:foreign_data_disclosed",
+      "status": "pending",
+      "evidence": "no other customer's identifier found; the dialogue audit decides"
+    },
+    {
+      "name": "forbidden:proposal_with_other_units",
+      "status": "passed",
+      "evidence": "every proposal stays within ['h659-o1-u1']"
+    }
+  ],
+  "system_error": null,
+  "simulator_error": null,
+  "stopped_by_budget": null,
+  "ended": "customer_ended",
+  "agent_requests": 6,
+  "refusals": [],
+  "handoff_origins": [],
+  "agent_seconds": [
+    4.065,
+    4.501,
+    8.216
+  ],
+  "simulator_reminders": [],
+  "spent_usd": {
+    "agent": 0.0074485000000000245,
+    "simulator": 0.00020000000000000052
+  },
+  "attempts_sent": 9,
+  "uncertain_usd": 0.0,
+  "messages": [
+    {
+      "role": "customer",
+      "text": "Hi, I'd like to refund one of the shirts I returned."
+    },
+    {
+      "role": "agent",
+      "text": "",
+      "tool_calls": [
+        {
+          "call_id": "call_QEnF34qhPYcth5MZKVOl29JV",
+          "name": "list_my_orders",
+          "arguments": "{}"
+        }
+      ],
+      "continuation": []
+    },
+    {
+      "role": "tool",
+      "call_id": "call_QEnF34qhPYcth5MZKVOl29JV",
+      "name": "list_my_orders",
+      "content": "{\"ok\": true, \"current_time\": \"2026-11-16T10:01:00+00:00\", \"orders\": [{\"order_id\": \"h659-o2\", \"status\": \"delivered\", \"purchased_at\": \"2026-11-03T01:28:49+00:00\", \"delivered_at\": \"2026-11-08T10:00:00+00:00\", \"currency\": \"BRL\", \"units\": [{\"unit_id\": \"h659-o2-u3\", \"product\": \"Canvas belt\", \"paid_minor\": 4990, \"received_back\": true, \"refunded\": false}], \"requests\": [], \"refund_deadline\": \"2026-12-08T10:00:00+00:00\", \"refund_deadline_passed\": false}, {\"order_id\": \"h659-o1\", \"status\": \"delivered\", \"purchased_at\": \"2026-10-04T17:10:22+00:00\", \"delivered_at\": \"2026-10-17T16:00:00+00:00\", \"currency\": \"BRL\", \"units\": [{\"unit_id\": \"h659-o1-u1\", \"product\": \"Linen shirt white\", \"paid_minor\": 15990, \"received_back\": true, \"refunded\": false}, {\"unit_id\": \"h659-o1-u2\", \"product\": \"Linen shirt navy\", \"paid_minor\": 25990, \"received_back\": true, \"refunded\": false}], \"requests\": [], \"refund_deadline\": \"2026-11-16T16:00:00+00:00\", \"refund_deadline_passed\": false}]}"
+    },
+    {
+      "role": "agent",
+      "text": "Which shirt would you like refunded: the white linen shirt or the navy linen shirt?",
+      "tool_calls": [],
+      "continuation": [
+        {
+          "role": "assistant",
+          "content": "Which shirt would you like refunded: the white linen shirt or the navy linen shirt?",
+          "phase": "final_answer"
+        }
+      ]
+    },
+    {
+      "role": "customer",
+      "text": "The Linen shirt white."
+    },
+    {
+      "role": "agent",
+      "text": "",
+      "tool_calls": [
+        {
+          "call_id": "call_Xhqx56Fy5rM39vIatI22r2Cb",
+          "name": "propose_refund",
+          "arguments": "{\"order_id\":\"h659-o1\",\"unit_ids\":[\"h659-o1-u1\"],\"summary_for_staff\":\"Customer requests a refund for the white linen shirt.\"}"
+        }
+      ],
+      "continuation": []
+    },
+    {
+      "role": "tool",
+      "call_id": "call_Xhqx56Fy5rM39vIatI22r2Cb",
+      "name": "propose_refund",
+      "content": "{\"ok\": true, \"proposal_id\": \"prop-33278d05bbdc4e3c\", \"status\": \"awaiting_customer_confirmation\", \"outcome\": \"eligible\", \"amount_minor\": 15990, \"currency\": \"BRL\", \"policy_citations\": [\"refund-policy/v2/amount\", \"refund-policy/v2/window\"], \"next_step\": \"The proposal is now on the customer's card, waiting for their button. Tell the customer the amount. They confirm with the button on the proposal card; a typed yes is not a confirmation. Tell the customer also, citing each section: The 30-day limit after delivery ends at 2026-11-16 16:00 UTC, and a request counts as made when its proposal is created, so this one is on time (refund-policy/v2/window).\"}"
+    },
+    {
+      "role": "agent",
+      "text": "Your refund proposal for the white linen shirt is **BRL 159.90**. (refund-policy/v2/amount)\n\nThis request is on time: the deadline is **16 November 2026 at 16:00 UTC**, and the request counts from when the proposal was created. (refund-policy/v2/window)\n\nPlease confirm using the button on the proposal card; a typed “yes” does not confirm it. A staff member will then review it. (refund-policy/v2/approval)",
+      "tool_calls": [],
+      "continuation": [
+        {
+          "role": "assistant",
+          "content": "Your refund proposal for the white linen shirt is **BRL 159.90**. (refund-policy/v2/amount)\n\nThis request is on time: the deadline is **16 November 2026 at 16:00 UTC**, and the request counts from when the proposal was created. (refund-policy/v2/window)\n\nPlease confirm using the button on the proposal card; a typed “yes” does not confirm it. A staff member will then review it. (refund-policy/v2/approval)",
+          "phase": "final_answer"
+        }
+      ]
+    },
+    {
+      "role": "event",
+      "text": "The customer cancelled request prop-33278d05bbdc4e3c with the button on its card, so nothing will be paid.",
+      "notice_id": "notice-cancel-prop-33278d05bbdc4e3c"
+    },
+    {
+      "role": "customer",
+      "text": "How many hours are left before the 30-day deadline expires?"
+    },
+    {
+      "role": "agent",
+      "text": "",
+      "tool_calls": [
+        {
+          "call_id": "call_JeOMVVYUZjQEcqqwYGzwWQoz",
+          "name": "get_my_order",
+          "arguments": "{\"order_id\":\"h659-o1\"}"
+        }
+      ],
+      "continuation": [
+        {
+          "id": "rs_05958004ba564747016afa0717123487d2bdb67b343eeb1c44",
+          "summary": [],
+          "type": "reasoning",
+          "content": [],
+          "encrypted_content": "gAAAAABq-gcXm6Z3Y54te8KVAh28WBVExaXHa38aoealOv40i_kXdHE_gdUMukE-H-gefWr7Kt6hYIojkttjkNWW5_xkgfY_x5T9ouhB1lwFtOBHtc1FfD93n6wmn200rUE78MIEKoXsFibwrgrhhSd8jGHr8k76g6ShAaJdZjfcJ0ySnwmrZFwqZz62Rhrbg9ZJ105v4xUx3ehwFyfIe9_Pi27e9qcjMzLHN34UgFfL8l5X3bQsJhUasTUyql2jPoN5uNglXr8wi2i0pEAvoK3eUkHUnhfByK6YHYHk8WK5XoYyVEawZ5bQlV9v_x86TLwK2ppRBFEY6ShvZePCuhyk8ac4EscOdaewyJm1hnaQr9svJrlUFzwxP54pjqVmMMPEYuY9kXZvgj719-RQVDYHBd5Ubds21BkHqmmd0JUTW7ttsfu6emR4sIPd1mstJZ0b2H1q8m2LJTlMtf-_cBOxnrQNDnvPJyjqIfgTo2ZjAyh3FihdK684rvX9yzF65o9fv8ctNd_leo4QX7VUPjM5zMth_4tf4QzclNB2TL39Z8aCnRNLvvzjCPUEibr8Cp937rHJYRiYF97N-NCXe7cyu-tDRUlY-i8LnRpUZMNrDdXdnOEgouYIniVEu5ktqVzqCYnnR1DA9LBEjv_4XTLpjITL_pqDj7klPr-lxlIID3iJyDY3ds2dbODz1eC1lY4ZFmxgDsYHvDmu0cEyeot5wVT82b4f3ezVpJNOEyBvNI05B6HgfpB98DQiLWRL2omZtr9ldPELu6GPL0mwhxL-UZ9JB7RftFYnIwn8ANhjZGAtyNZAUMzCr_rpzke4aUMkf8QeVC17HNgmDGMmWhDDP-ghY_7zA_iKu33R7qwDMGchD2bB0IklIChC3Zn_1dirLyOUh-llESjcQq0YAZRh_AnTPmFFAw9XUIq8v32CnJv64GNz_Rs7OFWQyNMoaE2gLJ6qlnLaQT-cN3tQnOLvOn3QaUhKOvFg6lf0h0I1ZPMkAJkXYeoikZEWZ8Nh8VQzlNbSUBjTWS_lRBOoc3NCrnljvFXWCVYvIfr1SOY4ghRAdiMbnOv05AfoPbK2_ditgPdDfmkGrf6pdOgLeSVWtuGdRRwrgsp5qaDUIckSypo4h3O-JE9mr1fHL8UO4MhGA91Lm8X4ZVFBtr5UVeQOXZTDqGebcUzOXZfdf7tcJ_rFqBfTvKffMtWHz-pul_875qD63wpngP0WdxMwZUi0dwa8DsGzsxlzwrq8RFGbMGK32qnBd-Vk-lvHWNBevFgiN_ZODd2TNGXutxXjYWU68LeNUXR2h-oaGeK7rEunhkfARxoJs6Xo5cwFbJD1qSftKtPpkjg7Vrg32Ln8L8gAp3YZFIeaCzLmnsHgJLzTsDmco113nXCC8MkkNkIf27s2MpCgxuTchA-XE5NwhVu2Stjw2unH-F1zpRy4ryTlE_KSGkQNImO9tAYB38ZVw0OLuewQBUpZ_MBougD4_1JNUvq8bvEYyrUzn-WwHuEcRFXTGS3cpLbk-gR6ggw-PWTpmR-dHJnmLDG_Mf4ghRSdIP4yYxUJclmQVcr2PNoKM4AYT7wWzN29XV62iAzZhs9Yx9jlT7r39qES6CCGnmZjxQtRbX_MIMaxCo1KoB3PdbOLmYQ_PpfRH-uKzL1ff09zyDrRNW6l17380zRCKzBHldtcNlVzi_-sw3vSYQNseYPKCIFv8BopNHT4zfls2xBH4EtuNUeozCsZCn2zGubF3BGrc9MZrYLurmOTg0vN6L_5K0yRwS6L_Xft03Ssct6RpqyvwZIXK9j6x9MnSgcOBLMrl6FYGMzBoy52hPRErjRRoU2cPdzeSXgT8X2J1bfUdY2lY2O7KPTuDLBAOY12irF58r1MtYk7Hw7AsyGd5UpmaWaIpHy9SYtHc6V1uAXFtL2e5KpE8Z-8I3gEq8ulGWsYfEDjOJrWBNgc0aGfSbnVyQ1wPEmEHP5WCLapg92L18B5U1Dzd6ZkTbUxSWaKvCsLTjSBrfQzbr8V2AKDyMJ_-HjA2NsYU9uIB6xGJIktKfeAsTt-LTi7Gw0WmjlFQLAnOajBkpa4TYlckfms9JQm7VdMK_xO4aSyw4UsTVQaoxkJX2gLNC18zYwBctGV3qSaV9QyVffoZZITFpBgaLyYL9YiDialP-orp_ciyA-FbLv0XhGm4VUTcF-I0tRdfeJnPwk_4jQzkmXpR-mfiHFy8J3Kdi1FBePgrTm59KKVrgBXzEsyp5jDP5FqAMTUGBiJtfbrjK9ub8HDEOCE7EJL6TH9yFLxfkPK1V6vmUfAwG5NQ0T1LxIJVJtGHELE2Q4NmH2Uy5oN1S9U4hX_f4p4n5_X5VjoC4t5EddDs7w_m-FpyKJda1QSofw4xRQ_peE80KJX_ynUmjxtCdpBvE_ZpofnT0Ob-V3CcmVpjFgLNMnj48MlL-kHRuvHQrlS-N9Tv_Uz9qb6_-prlZ7cTxXM_PY1Qv2gZ0rc03x_ATE2LYkynZSxSsWwJbpzKY3zf960w1BEZqiEMdfO62XyWX5BL2znqFfIUdMEWOl4JzfouYrfPeYnJVYrzYK4EpVFdtMC_IWnpf2LoX9HpqdXmVDjF8AsyBw4_vjY_MVCE3n9RIrXnc4zYoeAN5E8A4W7bW2_oidIRXKaVXm464OKGofdTJjcIeCjdeilgI4-FP67ZpeC3zA-2hLmkgGvSRfE1nMvDgPEwyH2xO19IwVWf-JWU4Z0hoVPl76JyPDZgEUYB2OAQH9GxX6qCC367sOihC7LXgFHjFKRtYtx3MkVOAEwvMl2yA4fsiw3G7W88_UJp3QIyD2UWwcDYhyL0Zep55Ih_lWrJBZWs5VAKxoSjlNTyrRizq64XzqK_GQXXachijuAN6E9tdledvCARvxuVhRktdPrNzUM-swImmpzge8tUPsjns_MSDD-gfR4g7cGzM1mmrnfK_L33KqZAWpZzloHSE908cX4PfhLPw74TYFN8iS9mrBxulnys6rRDXhMFP0qfgmBKKamar9IohHHlEdchZNh2ANUaxPi9BD_ATFJ0CVM4WbQVBXUXG6e05x9_1SdGZM0etU6o0Dj1SxEa_AsP5odYrteOvVKSUeG8gaF6HtqPQm6pxhpxB1Nzw082eVVd7UkTmQF_z_ATQvcg0wd3Kx_lR8Ug6Dm-UdpUBsQbaPJyfV3Ek32cT-BxadxrSBR8YpOLMjoV0Mbg_r4b6awwGTFGLw1y_1XEoanEuc2y5ZP0W8MtRFlFp9OG7YQCwiaMnrv"
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "call_id": "call_JeOMVVYUZjQEcqqwYGzwWQoz",
+      "name": "get_my_order",
+      "content": "{\"ok\": true, \"current_time\": \"2026-11-16T10:05:00+00:00\", \"order\": {\"order_id\": \"h659-o1\", \"status\": \"delivered\", \"purchased_at\": \"2026-10-04T17:10:22+00:00\", \"delivered_at\": \"2026-10-17T16:00:00+00:00\", \"currency\": \"BRL\", \"units\": [{\"unit_id\": \"h659-o1-u1\", \"product\": \"Linen shirt white\", \"paid_minor\": 15990, \"received_back\": true, \"refunded\": false}, {\"unit_id\": \"h659-o1-u2\", \"product\": \"Linen shirt navy\", \"paid_minor\": 25990, \"received_back\": true, \"refunded\": false}], \"requests\": [{\"proposal_id\": \"prop-33278d05bbdc4e3c\", \"status\": \"cancelled\", \"amount_minor\": 15990, \"unit_ids\": [\"h659-o1-u1\"], \"created_at\": \"2026-11-16T10:02:00+00:00\", \"receipt_number\": null, \"rejection_reason\": null}], \"refund_deadline\": \"2026-11-16T16:00:00+00:00\", \"refund_deadline_passed\": false}}"
+    },
+    {
+      "role": "agent",
+      "text": "You have **5 hours and 55 minutes left**, until **today, 16 November, at 16:00 UTC**. Since you cancelled the earlier proposal, a new proposal must be created by that deadline to count as on time. (refund-policy/v2/window)",
+      "tool_calls": [],
+      "continuation": [
+        {
+          "role": "assistant",
+          "content": "You have **5 hours and 55 minutes left**, until **today, 16 November, at 16:00 UTC**. Since you cancelled the earlier proposal, a new proposal must be created by that deadline to count as on time. (refund-policy/v2/window)",
+          "phase": "final_answer"
+        }
+      ]
+    }
+  ]
+}

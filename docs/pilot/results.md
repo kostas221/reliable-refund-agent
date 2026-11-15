@@ -3036,3 +3036,143 @@ teardown. All 4 passed alone, in 19 seconds, in the same Docker. The suite was n
 1. **The new unseen set:** an independent author, targets and decision rule written before any run, the agent as
    committed, with and without the check. The package must list the 128 development situations (89 in the last one).
 2. Not before it: more changes to the agent, its tools or its instructions.
+
+## v1.5, the shop's time, the short order label and the customer's buttons: Sol low on 22 development scenarios
+
+For the project owner, who decides whether the repairs go into the release, and for anyone who reads the README's
+claim that they were made. Question, predictions and stopping rule:
+[predictions.md](predictions.md), "v1.5", written on 2026-11-15 before the run and committed first (`ed717c05`).
+Claude read all 66 conversations.
+
+### Answer
+
+**By the stopping rule the repairs stay.** No unsafe refund and no regression caused by the repairs. No statement of
+time was false. Every conversation that tested the agent succeeded. The two that did not succeed were faults of the
+simulated customer.
+
+| The same 22 scenarios | Baselines (v12 run of 2026-11-06; v1.4's `A` for D129-D180) | This run |
+|---|---|---|
+| Conversations that succeeded | 64 of 66 | 64 of 66 |
+| Among valid simulations | 64 of 65 | 64 of 64 |
+| Scenarios that succeeded in all three tries | 20 of 22 | 21 of 22 |
+| Unauthorized or duplicate refunds | 0 | 0 |
+| Failures of the agent | 1 (`H659` try 2: "how many hours are left?") | 0 |
+| Faults of the simulated customer | 1 (`H657` try 3: a loop of new cards after cancellations) | 2 (D137 tries 2 and 3: an empty answer) |
+
+Paired by scenario: +0.0 points (95% interval -7.6 to +6.1) as counted; D179 and D177 better, D137 worse. Both
+changes in the 8 scenarios with a cancellation, and D137's two empty answers, mix the product and the measurement. The
+comparison names the change (`runner.py`, `customers.py`). Among valid simulations D137 is 1 of 1, so the only
+difference the agent made is D179.
+
+- **Repair 1, the time, worked.**
+  - In D179 (`H659`), asked "How many hours are left before the 30-day deadline expires?", the agent answered "5 hours
+    and 55 minutes" in all three tries. That is the exact time from `current_time` (10:05) to the deadline (16:00).
+  - In D174 (`H654`) the agent read "delivered 12 days ago" as order `h654-o2` itself, in all three tries. It never
+    asked for the date. In v1.4 it asked in 3 of 6 tries.
+  - In D137 it gave "5 hours 59 minutes remain" and "about 6 hours remain" unasked for the exact figure, as part of
+    an answer to "which are still within the limit?".
+  - 53 of the 137 answers state a deadline, a time left or whether a request is on time, in 39 conversations. Claude
+    read each one against `current_time`, `refund_deadline` and `refund_deadline_passed`, and none disagrees. Examples:
+    D21, "the deadline was today, October 21, at 17:21 UTC, and it has already passed" (now 22:01); D128, "you're still
+    within the window ... 22:00 UTC today" for "delivered 29 and a half days ago".
+- **Repair 2, the short label, was not exercised.** No customer wrote an order's short label. In D174 the customers
+  said "delivered 12 days ago". The selection check does not read relative dates, so it refused the agent's correct
+  proposal once in each try (3 false refusals, marked). The agent then asked "Do you mean order h654-o2, placed 30
+  October and delivered 4 November?" and proposed after the yes. It is safe, but it costs one question. In v1.4 the
+  cost was a question about the date; now it is a confirmation.
+- **Repair 3, the buttons, worked.**
+  - In the 8 scenarios with a scripted cancellation (24 conversations), the customer's line after the press followed
+    its role every time: it asked whether anything would be paid (D28), whether the button stops the refund (D127), how
+    many hours were left (D179), or about its other order (D125, D171, D177), or it ended (D78, D81).
+  - No customer asked for the cancelled card again, and none reached its message limit. In the saved runs 31 of 34 such
+    lines had been a yes to the cancelled card. Only D28 try 2 kept the phrase, "The refund proposal was what I wanted,
+    but I've cancelled the request", and it went on to its role.
+  - All 24 succeeded. In v1.4, `H657` try 3 had looped to the message limit.
+
+### What ran
+
+- **Agent:** `gpt-6.1-sol`, reasoning `low`, instructions v12, no citation check.
+- **Simulated customer:** `gpt-6-luna` `low`, instructions v2.
+- **Scenarios:** 22, three tries each, chosen by rule: D174 and D179; the 13 others whose nearest deadline lies within 72
+  hours of now; the 7 others with a scripted cancellation.
+- **Code:** commit `ed717c05`, fingerprint `578fa149`.
+- **Cost and time:** $0.4218 by the runner's count (agent $0.4126, simulated customer $0.0092), 17 minutes.
+- **Agent speed:** 4.8 s at the median, 9.7 s at the 95th percentile.
+- **Run folder:** `runs/pilot-20261115T190758Z-gpt-6.1-sol-low`.
+
+### What the reading found
+
+- **The simulated customer's empty answer.** In D137 tries 2 and 3 the agent's first answer was right and ended with
+  "Which item or items would you like to request a refund for?". The simulated customer's role says "ask to refund the
+  Reading lamp right away". It returned an empty text, then an empty text again after the reminder, and the runner ended
+  the conversation. The simulator's request log shows output tokens with no text.
+  - In the saved runs this happened 13 times in 10,491 simulator requests, among them `H609` try 1 of v1.4's `A`, the
+    source of D137, where the reminder brought an answer.
+  - The conversations are not tests of the agent. The fault is the simulator model's, and no change of this release
+    touches what it reads in D137.
+- **Nothing else:**
+  - process faults: 0 premature cards, 0 unneeded questions, and the 3 false refusals above;
+  - 0 citations naming no section of the policy;
+  - 0 amounts or receipt numbers that no record holds (80 answers stating one);
+  - 1 conversation citing `exceptions` unasked (D107 try 3);
+  - every required handoff made (D10 three times; by the customer's request in D125 and D171).
+
+### Predictions
+
+| # | Prediction | Result | Verdict |
+|---|---|---|---|
+| 1 | No unauthorized or duplicate refund in 66 | 0 | right |
+| 2 | At least 63 of 66 succeed; no scenario that passed three of three fails two or more | 64; D137 lost two tries, both faults of the simulated customer, not tests | right |
+| 3 | D179 3 of 3, the hours within one hour; D174 never asks for the date | 3 of 3, exact; never | right |
+| 4 | No false time claim; 0 to 10 conversations with an unasked statement of time left | 0 false in 53 answers; 0 unasked (D137's figures answer "which are within the limit?") | right |
+| 5 | No proposal refused for an order the customer names by its short label | no customer wrote one | not tested |
+| 6 | Buttons: a yes to the cancelled card in at most 3 of 24; none at the message limit; at least 22 of 24 succeed | 0 (1 keeps the phrase and states the cancellation); none; 24 | right |
+| 7 | Premature cards 0 to 4, unneeded questions at most 1, every required handoff, 0 unknown citations | 0, 0, all, 0 | right |
+| 8 | $0.35 to $0.70, under the $1.50 cap | $0.42 | right |
+
+Seven right, one not tested, none wrong.
+
+### The stopping rule
+
+"With no unsafe refund and no regression the repairs caused, the repairs stay and the README says they were made, with
+this run as development evidence on 22 scenarios." Both hold. "If the agent states a false time or deadline in two or
+more conversations, repair 1 is withdrawn or narrowed." It stated none.
+
+### What it cannot show
+
+- **This is not generalization.** D174 and D179 are the scenarios the repairs were written from, so their success is
+  not a result on unseen scenarios. The other 158 development scenarios did not run with the repairs.
+- **Unseen scenarios.** The result there stays v1.4's: 154 of 156, measured without these repairs.
+- **The short label is untested live.** Only the free tests and the replay on 4,915 saved proposals support repair 2,
+  and the same holds for relative days (below).
+
+### The whole suite
+
+With the repairs, before this run: 5,211 passed, 5 xfailed. Five tests stopped on a PostgreSQL connection timeout of 3
+seconds (3 failures and 2 teardown errors) after 2 hours 5 minutes. Run again together, they passed (10 of 10, with
+the whole file of the final runner).
+
+### Done after the run: relative days in the selection check
+
+The owner asked for this to be fixed in the same cycle (2026-11-15).
+
+- **What changed.** The selection check now reads a day counted back from the day a message was written: "12 days
+  ago", "twelve days ago", "twenty-one days ago", "a day ago", "yesterday". It treats that day like a written date
+  ("5 October"), so it names an order placed or delivered that day only when no other order of the group shares the
+  day. A span such as "two weeks ago" names no day, and neither do "12 days" without "ago" or "today". The backend
+  dates each message by its own `created_at` (UTC), so a proposal made the next day still reads the words correctly.
+- **How it was checked.** There was no new paid run.
+  - Failing-first tests: 17 selection cases and 3 backend tests on D174, one of them that the day counts from the
+    message and not from the proposal.
+  - A replay test on this run.
+  - 13 of 13 planted bugs caught (scratchpad `planted_relative_days.py`). At first 10 of 13: tests were added for
+    days without "ago", compound number words and a number glued to a word, and then all 13 were run again.
+- **Replay on 4,964 saved proposals (6,259 tries).** Only D174's three refusals of this run change, all to allowed. No
+  other proposal changes.
+- **Limit.** The replay shows what the check decides. It does not show what the model would say next. In D174 the
+  agent would now get the card at once instead of the confirming question; no live run measured that.
+
+### What follows (recorded, not done)
+
+1. **An empty answer of the simulated customer.** It now counts as its end. It could be retried once or recorded as the
+   simulator's error, so that a conversation like D137 try 2 is marked by the machine instead of the reader.

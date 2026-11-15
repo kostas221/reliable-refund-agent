@@ -103,3 +103,13 @@ def test_the_fact_line_falls_on_the_missed_citations_of_the_model_comparison_and
         ["D20 try1", "D20 try2", "D28 try2", "D35 try2", "D40 try1", "D40 try2"]
         + ["D15 try1", "D15 try2", "D15 try3", "D35 try2"]
     )
+
+
+V1_5 = REPO_ROOT / "runs" / "pilot-20261115T190758Z-gpt-6.1-sol-low"
+
+
+def test_an_order_named_by_a_day_counted_back_is_no_longer_refused_in_the_run_that_showed_it():
+    # v1.5 (plan change log, 2026-11-15): in D174 the customer named "the order delivered 12 days ago" and the agent
+    # proposed h654-o2 in each try; the check, reading only written dates, refused all three. It now reads the day.
+    found = replay([V1_5])
+    assert (found.refused, found.proposals) == ([], 49)

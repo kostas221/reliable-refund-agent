@@ -412,9 +412,9 @@ def test_the_order_and_names_of_the_inventory_do_not_change_the_decision():
 # v1.5 repair 2 (plan change log, 2026-11-15): in H654 of v1.4's comparison the agent listed the towels by order ID
 # ("h654-o1", "h654-o2", "h654-o3") and the customer answered "(o2)"; the check read no order in it, so the agent asked
 # again (A try 1, B try 2). The last part of an order's ID names that order when no other order of the group ends so.
-TOWEL_1 = Kind("h654-o1", "Cotton towel", date(2026, 11, 3), date(2026, 11, 7), ("h654-o1-u2",))
+TOWEL_1 = Kind("h654-o1", "Cotton towel", date(2026, 11, 3), date(2026, 11, 6), ("h654-o1-u2",))
 TOWEL_2 = Kind("h654-o2", "Cotton towel", date(2026, 10, 30), date(2026, 11, 4), ("h654-o2-u1",))
-TOWEL_3 = Kind("h654-o3", "Cotton towel", date(2026, 9, 24), date(2026, 9, 30), ("h654-o3-u1",))
+TOWEL_3 = Kind("h654-o3", "Cotton towel", date(2026, 9, 24), date(2026, 11, 1), ("h654-o3-u1",))
 TOWELS = (TOWEL_1, TOWEL_2, TOWEL_3)
 LISTED = ("agent", "Which Cotton towel would you like refunded? Orders h654-o1, h654-o2 and h654-o3.")
 SHORT_LABEL_CASES = {
@@ -460,6 +460,72 @@ def test_a_short_label_two_orders_of_the_group_share_names_neither():
     assert not allowed((first, second), ["a-o2-u1"], said)
     assert not allowed((first, second), ["b-o2-u1"], said)
     assert allowed((first, second), ["b-o2-u1"], [("customer", "The towel in b-o2.")])
+
+
+# Relative dates (v1.5, plan change log 2026-11-15): in D174 of the v1.5 run (H654's copy) the agent, now given the
+# shop's current time, read "the order delivered 12 days ago" as h654-o2 in 3 of 3 tries, and the check refused it,
+# since it read only written dates, so the agent asked again. "N days ago" and "yesterday" are read from the day the
+# message was written, as a written date is; a span such as "two weeks ago" names no day and is not read.
+NOV_16 = date(2026, 11, 16)
+TOLD = ("agent", "Which Cotton towel would you like refunded: the one in h654-o1, h654-o2 or h654-o3?")
+RELATIVE_CASES = {
+    "delivered 12 days ago is h654-o2 (D174)": (["h654-o2-u1"], "The one from my order delivered 12 days ago.", True),
+    "the days in words": (["h654-o2-u1"], "The towel that was delivered twelve days ago.", True),
+    "another towel, not named by that day": (["h654-o1-u2"], "The one from my order delivered 12 days ago.", False),
+    "ordered 13 days ago is h654-o1": (["h654-o1-u2"], "The one I ordered 13 days ago.", True),
+    "the day after a negation": (["h654-o2-u1"], "Not the one from 12 days ago. The one in h654-o3.", False),
+    "the other towel, named after the negation": (
+        ["h654-o3-u1"],
+        "Not the one from 12 days ago. The one in h654-o3.",
+        True,
+    ),
+    "weeks name no day": (["h654-o2-u1"], "The one from about two weeks ago.", False),
+    "a day no order has": (["h654-o2-u1"], "The one from 20 days ago.", False),
+    "a longer number is another number": (["h654-o2-u1"], "The one from 112 days ago.", False),
+    "days without 'ago' are a length, not a day": (["h654-o2-u1"], "The towel took 12 days to arrive.", False),
+    "a number glued to a word is no count of days": (["h654-o2-u1"], "The towel from item12 days ago.", False),
+}
+
+
+@pytest.mark.parametrize("case", sorted(RELATIVE_CASES))
+def test_a_relative_day_names_the_order_of_that_day(case):
+    units, words, holds = RELATIVE_CASES[case]
+    messages = [TOLD, ("customer", words)]
+    assert (look_alikes_unnamed(TOWELS, units, messages, said_on=[NOV_16, NOV_16]) == ()) is holds
+
+
+def test_a_relative_day_counts_from_the_day_its_message_was_written():
+    messages = [TOLD, ("customer", "The one delivered 12 days ago.")]
+    # Written on 15 November, "12 days ago" is 3 November, the day h654-o1 was placed.
+    assert look_alikes_unnamed(TOWELS, ["h654-o1-u2"], messages, said_on=[NOV_16, date(2026, 11, 15)]) == ()
+    assert look_alikes_unnamed(TOWELS, ["h654-o2-u1"], messages, said_on=[NOV_16, date(2026, 11, 15)]) != ()
+    # With no day for the messages, a relative day is not read, as before.
+    assert look_alikes_unnamed(TOWELS, ["h654-o2-u1"], messages) != ()
+
+
+@pytest.mark.parametrize("words", ["twenty-one days ago", "twenty one days ago", "21 days ago"])
+def test_a_compound_number_of_days_is_its_sum(words):
+    placed = Kind("c-o1", "Cotton towel", date(2026, 10, 26), date(2026, 10, 30), ("c-o1-u1",))
+    other = Kind("c-o2", "Cotton towel", date(2026, 11, 2), date(2026, 11, 6), ("c-o2-u1",))
+    said = [("customer", f"The towel I ordered {words}.")]
+    assert look_alikes_unnamed((placed, other), ["c-o1-u1"], said, said_on=[NOV_16]) == ()
+    assert look_alikes_unnamed((placed, other), ["c-o2-u1"], said, said_on=[NOV_16]) != ()
+
+
+def test_yesterday_is_one_day_ago():
+    fresh = Kind("y-o1", "Cotton towel", date(2026, 11, 12), date(2026, 11, 15), ("y-o1-u1",))
+    older = Kind("y-o2", "Cotton towel", date(2026, 11, 1), date(2026, 11, 5), ("y-o2-u1",))
+    said = [("customer", "The towel that arrived yesterday.")]
+    assert look_alikes_unnamed((fresh, older), ["y-o1-u1"], said, said_on=[NOV_16]) == ()
+    assert look_alikes_unnamed((fresh, older), ["y-o2-u1"], said, said_on=[NOV_16]) != ()
+
+
+def test_a_relative_day_two_orders_share_names_neither():
+    placed = Kind("s-o1", "Cotton towel", date(2026, 11, 4), date(2026, 11, 8), ("s-o1-u1",))
+    delivered = Kind("s-o2", "Cotton towel", date(2026, 10, 30), date(2026, 11, 4), ("s-o2-u1",))
+    said = [("customer", "The one from 12 days ago.")]
+    assert look_alikes_unnamed((placed, delivered), ["s-o1-u1"], said, said_on=[NOV_16]) != ()
+    assert look_alikes_unnamed((placed, delivered), ["s-o2-u1"], said, said_on=[NOV_16]) != ()
 
 
 def test_the_unnamed_look_alikes_are_the_whole_group():

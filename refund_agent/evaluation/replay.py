@@ -98,7 +98,14 @@ def replay_try(saved: dict, scenario: Scenario, where: str, into: Replayed, poli
                 arguments = json.loads(call["arguments"] or "{}")
                 if call["name"] == "propose_refund":
                     into.proposals += 1
-                    group = look_alikes_unnamed(kinds_of(scenario, paid), arguments.get("unit_ids", []), said)
+                    # The saved messages carry no time: each is dated the scenario's day, which the runner's clock,
+                    # a minute per event, does not leave within a conversation.
+                    group = look_alikes_unnamed(
+                        kinds_of(scenario, paid),
+                        arguments.get("unit_ids", []),
+                        said,
+                        said_on=[scenario.now.date()] * len(said),
+                    )
                     if group:
                         into.refused.append(f"{where} {call['call_id']}: {', '.join(arguments['unit_ids'])}")
                 elif (

@@ -455,8 +455,20 @@ a "[Shop page]" line (measurement: in 34 saved conversations with a press, its n
 card it had cancelled). Failing-first tests, 15 of 15 planted bugs (scratchpad `planted_v15_repairs.py`). Predictions
 written (`docs/pilot/predictions.md`, "v1.5"). The owner chose a small run over all 180: 22 scenarios x 3 with Sol low
 (budget $1.50), chosen by rule: D174 and D179, the 13 others whose nearest deadline is within 72 hours of now, and the 7
-others with a scripted cancellation (64 of 66 in their baselines). Next: full suite, commit, the run, reading, then
-README and push (development evidence only; the unseen result stays v1.4's). The v1.4 numbers check was measured free first and not built (plan change log, 2026-11-10): amounts and receipt numbers in answers that no record seen before holds, Sol 0 in 1,344 answers stating one, Luna 0 in 507, Sonnet 3 in 384 (D02, D10); every run report now shows the count (`diagnostics.numbers_not_in_records`), and a check is built only if the model changes and the count is not zero. Then: wiring with failing-first tests, one run on the 128 development scenarios, a new unseen set; a hosted demo with a password and a budget so 3 to 5 outside people can try it; MCP later. Also fixed (not committed): a page address naming a conversation or request of an old database left both screens on "Not found." (`isGone`, `Polled.gone`; two failing-first browser tests). Part B, on the owner's later decision: Haiku 5.5 medium with v11 and with Anthropic Citations
+others with a scripted cancellation (64 of 66 in their baselines). Full suite 5,211 passed (5 PostgreSQL timeouts
+passed alone); committed as ed717c05. The run (`runs/pilot-20261115T190758Z-gpt-6.1-sol-low`, $0.42; results in
+`docs/pilot/results.md`, "v1.5"): 64/66, every conversation that tested the agent succeeded (D137 tries 2-3: the
+simulated customer returned an empty answer twice, 13 in 10,491 before), 0 unsafe; D179 "5 hours and 55 minutes" 3/3,
+exact; D174 read "12 days ago" itself, but `units_named` refused it (relative dates not read; 3 false refusals, one
+confirming question each); 0 false time statements in 53 answers; repair 2 not exercised; after a button press the
+customer followed its role 24/24 (before 31 of 34 a yes to the cancelled card). 7 of 8 predictions right, 1 not tested.
+**The repairs stay** (stopping rule); README updated (status, v1.4 and v1.5 rows, CI badge). After the run, on the
+owner's request (plan change log, 2026-11-15): the selection check reads a day counted back ("12 days ago", "twelve
+days ago", "yesterday") from each message's own `created_at`, like a written date (`selection._days_ago_at`,
+`refunds._look_alikes_unnamed`, `replay` dates saved messages by the scenario's day); 17 selection cases, 3 backend
+tests, a replay test; 13 of 13 planted bugs (scratchpad `planted_relative_days.py`, 10 of 13 at first); replay on 4,964
+saved proposals: only D174's 3 change, to allowed; no paid run. Recorded, not done: an empty simulator answer retried
+or recorded as its error. Next: the owner commits and pushes; then the video and the LinkedIn post. The v1.4 numbers check was measured free first and not built (plan change log, 2026-11-10): amounts and receipt numbers in answers that no record seen before holds, Sol 0 in 1,344 answers stating one, Luna 0 in 507, Sonnet 3 in 384 (D02, D10); every run report now shows the count (`diagnostics.numbers_not_in_records`), and a check is built only if the model changes and the count is not zero. Then: wiring with failing-first tests, one run on the 128 development scenarios, a new unseen set; a hosted demo with a password and a budget so 3 to 5 outside people can try it; MCP later. Also fixed (not committed): a page address naming a conversation or request of an old database left both screens on "Not found." (`isGone`, `Polled.gone`; two failing-first browser tests). Part B, on the owner's later decision: Haiku 5.5 medium with v11 and with Anthropic Citations
 on D90-D128 against Sol with v11 (the owner reads Haiku's prices; one paid test conversation first); at most a place
 in the next held-out set, never a change of model; it reverses 2026-11-01's "no Haiku trial". Then the handoff checks
 and the five-person trial. Then Phase 7 (README, video, CI, licence) and a light test with 5 real users. 186/186 on

@@ -320,12 +320,19 @@ def _look_alikes_unnamed(
     ]
     written = conn.execute(
         text(
-            "SELECT author, content_untrusted FROM messages "
+            "SELECT author, content_untrusted, created_at FROM messages "
             "WHERE conversation_id = :id AND author IN ('customer', 'agent') AND NOT fact_line ORDER BY seq"
         ),
         {"id": conversation_id},
     ).all()
-    return selection.look_alikes_unnamed(kinds, unit_ids, [(author, said) for author, said in written])
+    # Each message's own day (UTC), for a day the customer counts back from it ("12 days ago"; v1.5, plan change log
+    # 2026-11-15): the proposal may come a day later than the words.
+    return selection.look_alikes_unnamed(
+        kinds,
+        unit_ids,
+        [(author, said) for author, said, _ in written],
+        said_on=[at.astimezone(UTC).date() for _, _, at in written],
+    )
 
 
 def _result(proposal: RowMapping) -> ProposalResult:

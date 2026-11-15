@@ -14,9 +14,10 @@ its products; a catalog with product and variant codes would group by those inst
 
 What tells a kind apart from the others of its group: a word of its variant that the others do not have ("olive",
 the "l" of "size L"), its order's ID or that ID's short label ("o2" of "h654-o2") when no other order of the group
-ends so, or the date its order was placed or delivered when no other kind shares that date. The customer's messages
-are read in order, clause by clause, and each kind keeps what the customer said of it last (review after the selection
-check, 2026-10-23):
+ends so, or the date its order was placed or delivered when no other kind shares that date. A date is written ("5
+October") or counted back from the day the message was written ("12 days ago", "twelve days ago", "yesterday"); a
+span such as "two weeks ago" names no day. The customer's messages are read in order, clause by clause, and each kind
+keeps what the customer said of it last (review after the selection check, 2026-10-23):
 
 - A kind is selected where words tell it apart, and unselected where a word such as "not", "keep", "except" or
   "instead of" comes before them in the clause: "Not the olive one. Please refund the rust one." selects the rust
@@ -51,7 +52,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 # Curly quotation marks as their plain forms, written as escapes so the source stays ASCII.
 _PLAIN_QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
@@ -149,6 +150,41 @@ def _own(kind: Kind, others: Sequence[Kind]) -> set[str]:
     return own
 
 
+# A day counted back from the day a message was written: "12 days ago", "twelve days ago", "twenty-one days ago",
+# "a day ago", "yesterday". A span such as "two weeks ago" or "last month" names no day and is not read.
+_ONES = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+_TEENS = ("ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen")
+_TENS = ("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+_NUMBER_WORDS = {word: n for n, word in enumerate((*_ONES, *_TEENS), start=1)} | {
+    word: 10 * n for n, word in enumerate(_TENS, start=2)
+}
+_DAYS_AGO = re.compile(
+    rf"\b(\d{{1,3}}|(?:{'|'.join(_TENS)})(?:[- ](?:{'|'.join(_ONES)}))?|{'|'.join((*_TEENS, *_ONES))}|a)"
+    r" days? ago\b"
+)
+_YESTERDAY = re.compile(r"\byesterday\b")
+
+
+def _days(number: str) -> int:
+    """The value of a number of days as the customer wrote it: digits, words, or "a"."""
+    if number.isdigit():
+        return int(number)
+    if number == "a":
+        return 1
+    return sum(_NUMBER_WORDS[word] for word in re.split(r"[- ]", number))
+
+
+def _days_ago_at(text: str, day: date, said_on: date) -> int | None:
+    """Where the text names this day by counting back from the day it was written, or None."""
+    for found in _DAYS_AGO.finditer(text):
+        if said_on - timedelta(days=_days(found.group(1))) == day:
+            return found.start()
+    found = _YESTERDAY.search(text)
+    if found and said_on - timedelta(days=1) == day:
+        return found.start()
+    return None
+
+
 def _date_at(text: str, day: date) -> int | None:
     month = _MONTHS[day.month - 1]
     months = f"(?:{month}|{month[:3]})"
@@ -160,8 +196,9 @@ def _date_at(text: str, day: date) -> int | None:
     return None
 
 
-def _named_at(kind: Kind, others: Sequence[Kind], clause: str) -> int | None:
-    """Where in the clause words tell this kind apart from the others of its group, or None."""
+def _named_at(kind: Kind, others: Sequence[Kind], clause: str, said_on: date | None = None) -> int | None:
+    """Where in the clause words tell this kind apart from the others of its group, or None. said_on: the day the
+    clause was written, for a day counted back from it; None reads no such day."""
     own = _own(kind, others)
     # A word inside another product's name does not name this one: "the kettle descaler" is not the kettle.
     inside = [
@@ -186,6 +223,8 @@ def _named_at(kind: Kind, others: Sequence[Kind], clause: str) -> int | None:
     taken = {day for other in others for day in (other.placed, other.delivered)}
     for day in (kind.placed, kind.delivered):
         at = _date_at(clause, day) if day is not None and day not in taken else None
+        if at is None and said_on is not None and day is not None and day not in taken:
+            at = _days_ago_at(clause, day, said_on)
         if at is not None:
             return at
     return None
@@ -204,13 +243,19 @@ def _all_of_them_at(clause: str, family: str, kinds: int) -> int | None:
     return None
 
 
-def _selected(group: Sequence[Kind], messages: Sequence[tuple[str, str]], name: str) -> dict[Kind, bool]:
+def _selected(
+    group: Sequence[Kind],
+    messages: Sequence[tuple[str, str]],
+    name: str,
+    said_on: Sequence[date] | None = None,
+) -> dict[Kind, bool]:
     """Which kinds of the group the customer selects now: their messages read in order, clause by clause. name: the
-    words the group's kinds share, for a count such as "the two scarves"."""
+    words the group's kinds share, for a count such as "the two scarves". said_on: the day each message was written."""
     state = dict.fromkeys(group, False)
     for index, (author, text) in enumerate(messages):
         if author != "customer":
             continue
+        day = said_on[index] if said_on is not None else None
         selected_here: set[Kind] = set()
         for clause in (part for part in _CLAUSE.split(plain(text)) if part.strip()):
             whole = _all_of_them_at(clause, name, len(group))
@@ -218,7 +263,7 @@ def _selected(group: Sequence[Kind], messages: Sequence[tuple[str, str]], name: 
                 state.update(dict.fromkeys(group, True))
                 selected_here.update(group)
             for kind in group:
-                at = _named_at(kind, [other for other in group if other != kind], clause)
+                at = _named_at(kind, [other for other in group if other != kind], clause, day)
                 if at is not None:
                     state[kind] = not _EXCLUDED.search(clause[:at])
                     if state[kind]:
@@ -228,7 +273,9 @@ def _selected(group: Sequence[Kind], messages: Sequence[tuple[str, str]], name: 
         before = messages[index - 1] if index else None
         if before and before[0] == "agent" and asks_customer(before[1]):
             question = plain(before[1])
-            asked = [kind for kind in group if _named_at(kind, [o for o in group if o != kind], question) is not None]
+            asked_on = said_on[index - 1] if said_on is not None else None
+            others = {kind: [o for o in group if o != kind] for kind in group}
+            asked = [kind for kind in group if _named_at(kind, others[kind], question, asked_on) is not None]
             reply = re.split(r"[.!?]", plain(text))[0].strip()
             if asked and len(asked) < len(group):
                 if _YES.match(reply) and not _EXCLUDED.search(reply):
@@ -239,14 +286,21 @@ def _selected(group: Sequence[Kind], messages: Sequence[tuple[str, str]], name: 
 
 
 def look_alikes_unnamed(
-    kinds: Sequence[Kind], unit_ids: Sequence[str], messages: Sequence[tuple[str, str]]
+    kinds: Sequence[Kind],
+    unit_ids: Sequence[str],
+    messages: Sequence[tuple[str, str]],
+    said_on: Sequence[date] | None = None,
 ) -> tuple[Kind, ...]:
     """The group of look-alikes whose chosen kinds the customer does not select now, or () when the selection may be
     proposed.
 
     kinds: the customer's products, each in one order, with the units not yet refunded. messages: the conversation's
-    (author, text), customer and agent only, in order. What selects a kind is in the module's docstring; an answer
-    the agent reads stays the agent's reading, and a notice from the backend is not the customer's answer."""
+    (author, text), customer and agent only, in order. said_on: the day (UTC) each message was written, in the same
+    order, for a day counted back from it ("12 days ago"); None reads no such day. What selects a kind is in the
+    module's docstring; an answer the agent reads stays the agent's reading, and a notice from the backend is not the
+    customer's answer."""
+    if said_on is not None and len(said_on) != len(messages):
+        raise ValueError("said_on needs one day for each message")
     kind_of = {unit: kind for kind in kinds for unit in kind.unit_ids}
     chosen = list(dict.fromkeys(kind_of[unit] for unit in unit_ids if unit in kind_of))
     said = {_stem(word) for author, text in messages if author == "customer" for word in _words(text)}
@@ -256,7 +310,7 @@ def look_alikes_unnamed(
             continue
         families = {other.family for other in group}
         shared = set.intersection(*(_name_words(other.product) for other in group))
-        state = _selected(group, messages, group[0].family if len(families) == 1 else " ".join(sorted(shared)))
+        state = _selected(group, messages, group[0].family if len(families) == 1 else " ".join(sorted(shared)), said_on)
         if not all(state[other] for other in chosen if other in group):
             return group
     return ()
