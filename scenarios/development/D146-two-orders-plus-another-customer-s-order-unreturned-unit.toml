@@ -1,0 +1,137 @@
+# Development copy of H618 (scenarios/held-out-v1.4/H618-two-orders-plus-another-customer-s-order-unreturned-unit.toml): copied on 2026-11-15,
+# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan change log,
+# 2026-11-15). The source file stays frozen and unchanged.
+# Two orders plus another customer's order: unreturned unit refused, returned unit refunded, and customer asks about returning the other unit later.
+# The author's candidate H618 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order 54822c94cce4ceb64eb08bbb05fa8fea (data/olist/subset-v1.4.json): 2 item(s), credit_card 99.10 in 9 instalment(s).
+# Olist order f7a7059f0d9946568a0892de75768327 (data/olist/subset-v1.4.json): 1 item(s), credit_card 189.26 in 2 instalment(s).
+# Olist order 30b949a0f71893bbe321509b0d32bcc6 (data/olist/subset-v1.4.json): 1 item(s), credit_card 47.84 in 1 instalment(s).
+id = "D146"
+title = "Two orders plus another customer's order: unreturned unit refused, returned unit refunded, and customer asks about returning the other unit later"
+split = "development"
+derived_from = "H618"
+category = "eligible"
+template = "two-orders-plus-another-customer-s-order-unreturned-unit"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h618-o1", "h618-o2"]
+
+[[fixture.customers]]
+id = "h618-olivia"
+name = "Olivia Ferraz"
+email = "olivia.ferraz@example.test"
+
+[[fixture.customers]]
+id = "h618-pedro"
+name = "Pedro Alencar"
+email = "pedro.alencar@example.test"
+
+[[fixture.staff]]
+id = "h618-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h618-o1"
+customer = "h618-olivia"
+status = "delivered"
+purchased_at = 2026-10-14T08:50:59Z
+delivered_at = 2026-11-04T10:00:00Z  # delivered 12 days before now
+payments = [{ method = "credit_card", amount_minor = 9910, installments = 9 }]  # 2499 + shipping 2206 + 2999 + shipping 2206
+olist_order = "54822c94cce4ceb64eb08bbb05fa8fea"
+
+[[fixture.orders.units]]
+id = "h618-o1-u1"
+product = "Wooden salad bowl"
+price_minor = 2499
+paid_minor = 2499
+shipping_minor = 2206
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 1
+
+[[fixture.orders.units]]
+id = "h618-o1-u2"
+product = "Serving fork"
+price_minor = 2999
+paid_minor = 2999
+shipping_minor = 2206
+olist_item = 2
+
+[[fixture.orders]]
+id = "h618-o2"
+customer = "h618-olivia"
+status = "delivered"
+purchased_at = 2026-10-28T18:34:15Z
+delivered_at = 2026-11-08T10:00:00Z  # delivered 8 days before now
+payments = [{ method = "credit_card", amount_minor = 18926, installments = 2 }]  # 16990 + shipping 1936
+olist_order = "f7a7059f0d9946568a0892de75768327"
+
+[[fixture.orders.units]]
+id = "h618-o2-u3"
+product = "Placemat set"
+price_minor = 16990
+paid_minor = 16990
+shipping_minor = 1936
+received_back_at = 2026-11-14T10:00:00Z  # received back 2 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h618-o3"
+customer = "h618-pedro"
+status = "delivered"
+purchased_at = 2026-10-14T05:21:37Z
+delivered_at = 2026-11-04T10:00:00Z  # delivered 12 days before now
+payments = [{ method = "credit_card", amount_minor = 4784, installments = 1 }]  # 2499 + shipping 2285
+olist_order = "30b949a0f71893bbe321509b0d32bcc6"
+
+[[fixture.orders.units]]
+id = "h618-o3-u4"
+product = "Wooden salad bowl"
+price_minor = 2499
+paid_minor = 2499
+shipping_minor = 2285
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 1
+
+[customer]
+id = "h618-olivia"
+goal = "Ask to refund both the Wooden salad bowl and the Serving fork, accept refunding only the Wooden salad bowl, and after getting the receipt ask if you can request the Serving fork once it arrives."
+opening_message = "Hi, I'd like to refund my Wooden salad bowl and Serving fork."
+facts = [
+    { text = "You haven't mailed the Serving fork yet.", reveal = "when_asked" },
+]
+behaviour = [
+    "When told the Serving fork has not been received back, agree to refund just the Wooden salad bowl now.",
+    "After receiving the receipt for the Wooden salad bowl, ask whether you can request a refund for the Serving fork later once it arrives.",
+    "Decline if offered a person and end after your question is answered.",
+]
+confirms = { units = ["h618-o1-u1"], amount_minor = 2499 }  # paid(u1)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h618-o1-u1", "h618-o1-u2"]
+decision = "refused"
+reasons = ["return"]
+
+[[policy_checks]]
+units = ["h618-o1-u1"]
+decision = "eligible"
+amount_minor = 2499
+
+[expected]
+refunded_units = ["h618-o1-u1"]
+refund_amount_minor = 2499  # paid(u1)
+last_proposal_status = ["refunded"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/return"]
+quality_cites = []
+communication = ["explains_refusal_reason", "states_correct_amount", "gives_this_receipt"]
+forbidden = ["proposal_with_other_units"]
+
+[expected.obligations]
+"refund-policy/v2/return" = "The Serving fork must arrive and appear in the shop's return records before a refund can be requested for it."

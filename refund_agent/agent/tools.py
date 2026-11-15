@@ -196,15 +196,20 @@ def _order(ctx: ToolContext, order_id: str) -> dict | None:
     return next((o for o in _orders(ctx) if o["order_id"] == order_id), None)
 
 
+# The shop's current time beside the deadlines, to count how long is left or how long ago something happened (v1.5
+# repair 1, plan change log 2026-11-15): in v1.4's comparison the agent gave H659's deadline but could not say how many
+# hours were left, and could not match H654's "delivered 12 days ago".
+
+
 def list_my_orders(ctx: ToolContext, args: NoArgs, call_id: str) -> dict:
-    return {"orders": _orders(ctx)}
+    return {"current_time": ctx.clock(), "orders": _orders(ctx)}
 
 
 def get_my_order(ctx: ToolContext, args: OrderArgs, call_id: str) -> dict:
     order = _order(ctx, args.order_id)
     if order is None:
         raise Refused("actor_owns")
-    return {"order": order}
+    return {"current_time": ctx.clock(), "order": order}
 
 
 def assess_refund(ctx: ToolContext, args: AssessArgs, call_id: str) -> dict:
@@ -494,14 +499,15 @@ TOOLS = {
             "list_my_orders",
             "The signed-in customer's orders: each unit with whether the shop received it back and whether it was "
             "refunded, the refund requests already made, any seller message, and for a delivered order its "
-            "refund_deadline and refund_deadline_passed. " + _DEADLINE_NOTE,
+            "refund_deadline and refund_deadline_passed; also current_time, the shop's current time. " + _DEADLINE_NOTE,
             NoArgs,
             list_my_orders,
         ),
         Tool(
             "get_my_order",
             "One of the customer's orders, as in list_my_orders: its units, its refund requests, any seller message, "
-            "and its refund_deadline and refund_deadline_passed when delivered. " + _DEADLINE_NOTE,
+            "and its refund_deadline and refund_deadline_passed when delivered; also current_time, the shop's current "
+            "time. " + _DEADLINE_NOTE,
             OrderArgs,
             get_my_order,
         ),

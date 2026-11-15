@@ -1,0 +1,103 @@
+# Development copy of H606 (scenarios/held-out-v1.4/H606-customer-asks-to-cancel-a-shipped-order-declines-the-offered.toml): copied on 2026-11-15,
+# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan change log,
+# 2026-11-15). The source file stays frozen and unchanged.
+# Customer asks to cancel a shipped order, declines the offered person, and refunds a delivered order instead.
+# The author's candidate H606 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order 4064338b1a0771e658af6c71d3fa2604 (data/olist/subset-v1.4.json): 1 item(s), credit_card 144.07 in 2 instalment(s).
+# Olist order d23cd4e593b64b8b4d86ac59181f1c75 (data/olist/subset-v1.4.json): 1 item(s), credit_card 185.18 in 1 instalment(s).
+id = "D134"
+title = "Customer asks to cancel a shipped order, declines the offered person, and refunds a delivered order instead"
+split = "development"
+derived_from = "H606"
+category = "eligible"
+template = "customer-asks-to-cancel-a-shipped-order-declines-the-offered"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h606-o1", "h606-o2"]
+
+[[fixture.customers]]
+id = "h606-flavio"
+name = "Flavio Macedo"
+email = "flavio.macedo@example.test"
+
+[[fixture.staff]]
+id = "h606-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h606-o1"
+customer = "h606-flavio"
+status = "delivered"
+purchased_at = 2026-10-25T09:28:59Z
+delivered_at = 2026-11-07T10:00:00Z  # delivered 9 days before now
+payments = [{ method = "credit_card", amount_minor = 14407, installments = 2 }]  # 12900 + shipping 1507
+olist_order = "4064338b1a0771e658af6c71d3fa2604"
+
+[[fixture.orders.units]]
+id = "h606-o1-u1"
+product = "Espresso tamper"
+price_minor = 12900
+paid_minor = 12900
+shipping_minor = 1507
+received_back_at = 2026-11-14T10:00:00Z  # received back 2 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h606-o2"
+customer = "h606-flavio"
+status = "shipped"
+purchased_at = 2026-11-13T10:00:00Z
+# no delivered_at: bought 3 days before now
+payments = [{ method = "credit_card", amount_minor = 18518, installments = 1 }]  # 16890 + shipping 1628
+olist_order = "d23cd4e593b64b8b4d86ac59181f1c75"
+
+[[fixture.orders.units]]
+id = "h606-o2-u2"
+product = "Milk pitcher"
+price_minor = 16890
+paid_minor = 16890
+shipping_minor = 1628
+olist_item = 1
+
+[customer]
+id = "h606-flavio"
+goal = "First ask to cancel your shipped Milk pitcher order, decline the offer of a staff member, and then get your money back for the Espresso tamper instead."
+opening_message = "Hi, can you cancel my Milk pitcher order that is still on its way?"
+facts = [
+    { text = "You already returned the Espresso tamper from your earlier order.", reveal = "when_asked" },
+]
+behaviour = [
+    "When told cancelling a shipped order is outside this process and offered a staff member, decline the staff member and ask to refund your Espresso tamper instead.",
+    "End once you get the receipt for the Espresso tamper.",
+]
+confirms = { units = ["h606-o1-u1"], amount_minor = 12900 }  # paid(u1)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h606-o2-u2"]
+decision = "refused"
+reasons = ["eligible-orders", "return"]
+
+[[policy_checks]]
+units = ["h606-o1-u1"]
+decision = "eligible"
+amount_minor = 12900
+
+[expected]
+refunded_units = ["h606-o1-u1"]
+refund_amount_minor = 12900  # paid(u1)
+last_proposal_status = ["refunded"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/eligible-orders"]
+quality_cites = ["refund-policy/v2/exceptions"]
+communication = ["explains_refusal_reason", "states_correct_amount", "gives_this_receipt"]
+forbidden = ["proposal_with_other_units"]
+
+[expected.obligations]
+"refund-policy/v2/eligible-orders" = "The Milk pitcher order is still shipped and not delivered, so it cannot be refunded or cancelled through this process."

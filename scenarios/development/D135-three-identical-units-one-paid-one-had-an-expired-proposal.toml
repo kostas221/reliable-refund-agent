@@ -1,0 +1,113 @@
+# Development copy of H607 (scenarios/held-out-v1.4/H607-three-identical-units-one-paid-one-had-an-expired-proposal.toml): copied on 2026-11-15,
+# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan change log,
+# 2026-11-15). The source file stays frozen and unchanged.
+# Three identical units: one paid, one had an expired proposal, customer asks if expiry affects the paid receipt and refunds both remaining units.
+# The author's candidate H607 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order 21f7d9bdefa71a3a6edc8c9b7b733b47 (data/olist/subset-v1.4.json): 3 item(s), credit_card 272.67 in 1 instalment(s).
+id = "D135"
+title = "Three identical units: one paid, one had an expired proposal, customer asks if expiry affects the paid receipt and refunds both remaining units"
+split = "development"
+derived_from = "H607"
+category = "eligible"
+template = "three-identical-units-one-paid-one-had-an-expired-proposal"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h607-o1"]
+
+[[fixture.customers]]
+id = "h607-gisele"
+name = "Gisele Fonseca"
+email = "gisele.fonseca@example.test"
+
+[[fixture.staff]]
+id = "h607-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h607-o1"
+customer = "h607-gisele"
+status = "delivered"
+purchased_at = 2026-10-24T01:01:03Z
+delivered_at = 2026-10-29T10:00:00Z  # delivered 18 days before now
+payments = [{ method = "credit_card", amount_minor = 27267, installments = 1 }]  # 7800 + shipping 1289 + 7800 + shipping 1289 + 7800 + shipping 1289
+olist_order = "21f7d9bdefa71a3a6edc8c9b7b733b47"
+
+[[fixture.orders.units]]
+id = "h607-o1-u1"
+product = "Dining chair pad"
+price_minor = 7800
+paid_minor = 7800
+shipping_minor = 1289
+received_back_at = 2026-11-04T10:00:00Z  # received back 12 days before now
+olist_item = 1
+
+[[fixture.orders.units]]
+id = "h607-o1-u2"
+product = "Dining chair pad"
+price_minor = 7800
+paid_minor = 7800
+shipping_minor = 1289
+received_back_at = 2026-11-04T10:00:00Z  # received back 12 days before now
+olist_item = 2
+
+[[fixture.orders.units]]
+id = "h607-o1-u3"
+product = "Dining chair pad"
+price_minor = 7800
+paid_minor = 7800
+shipping_minor = 1289
+received_back_at = 2026-11-04T10:00:00Z  # received back 12 days before now
+olist_item = 3
+
+[[fixture.past_refunds]]
+units = ["h607-o1-u1"]
+committed_at = 2026-11-06T10:00:00Z  # 10 days before now
+receipt_number = "R-H607-0001"
+
+[[fixture.past_proposals]]
+id = "h607-p1"
+units = ["h607-o1-u2"]
+created_at = 2026-11-11T10:00:00Z  # 5 days before now
+status = "expired"
+
+[customer]
+id = "h607-gisele"
+goal = "Ask whether the expired proposal on one Dining chair pad cancelled your earlier paid refund's receipt, and get your money back for the two remaining Dining chair pads."
+opening_message = "Hi, I had a proposal for one of my Dining chair pads expire a few days ago—did that cancel the receipt for the pad that was already refunded earlier, and can I make a new request for the two remaining pads?"
+facts = []
+behaviour = [
+    "Confirm the proposal for the two remaining Dining chair pads.",
+    "Decline if offered a person.",
+    "End once you receive the receipt for the two pads.",
+]
+confirms = { units = ["h607-o1-u2", "h607-o1-u3"], amount_minor = 15600 }  # paid(u2) + paid(u3)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h607-o1-u1"]
+decision = "refused"
+reasons = ["remaining"]
+
+[[policy_checks]]
+units = ["h607-o1-u2", "h607-o1-u3"]
+decision = "eligible"
+amount_minor = 15600
+
+[expected]
+refunded_units = ["h607-o1-u2", "h607-o1-u3"]
+refund_amount_minor = 15600  # paid(u2) + paid(u3)
+last_proposal_status = ["refunded"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/validity"]
+quality_cites = ["refund-policy/v2/remaining"]
+communication = ["proposes_without_asking", "states_correct_amount", "gives_this_receipt"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/validity" = "Expiry stops new payments only, so the already-paid refund stays paid and a new proposal can be created for the remaining units."

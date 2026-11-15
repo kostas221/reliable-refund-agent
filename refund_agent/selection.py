@@ -13,9 +13,10 @@ are one kind: which of them is refunded changes nothing for the customer. The fa
 its products; a catalog with product and variant codes would group by those instead.
 
 What tells a kind apart from the others of its group: a word of its variant that the others do not have ("olive",
-the "l" of "size L"), its order's ID, or the date its order was placed or delivered when no other kind shares that
-date. The customer's messages are read in order, clause by clause, and each kind keeps what the customer said of it
-last (review after the selection check, 2026-10-23):
+the "l" of "size L"), its order's ID or that ID's short label ("o2" of "h654-o2") when no other order of the group
+ends so, or the date its order was placed or delivered when no other kind shares that date. The customer's messages
+are read in order, clause by clause, and each kind keeps what the customer said of it last (review after the selection
+check, 2026-10-23):
 
 - A kind is selected where words tell it apart, and unselected where a word such as "not", "keep", "except" or
   "instead of" comes before them in the clause: "Not the olive one. Please refund the rust one." selects the rust
@@ -85,6 +86,12 @@ _MONTHS = (
 def plain(text: str) -> str:
     """Lower case, plain quotation marks, single spaces: the form in which words are compared."""
     return " ".join(text.translate(_PLAIN_QUOTES).casefold().split())
+
+
+def _short_label(order_id: str) -> str:
+    """The last part of an order's ID when it is letters then digits ("o2" of "h654-o2"), or ""."""
+    head, _, tail = plain(order_id).rpartition("-")
+    return tail if head and re.fullmatch(r"[a-z]+[0-9]+", tail) else ""
 
 
 def _words(text: str) -> set[str]:
@@ -170,6 +177,12 @@ def _named_at(kind: Kind, others: Sequence[Kind], clause: str) -> int | None:
         found = re.search(rf"\b{re.escape(plain(kind.order_id))}\b", clause)
         if found:
             return found.start()
+        # Its order's short label, the ID's last part ("o2" of "h654-o2"), when no other order of the group ends so.
+        short = _short_label(kind.order_id)
+        if short and all(_short_label(other.order_id) != short for other in others):
+            found = re.search(rf"(?<![a-z0-9-]){re.escape(short)}\b", clause)
+            if found:
+                return found.start()
     taken = {day for other in others for day in (other.placed, other.delivered)}
     for day in (kind.placed, kind.delivered):
         at = _date_at(clause, day) if day is not None and day not in taken else None

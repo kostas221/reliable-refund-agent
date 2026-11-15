@@ -1,0 +1,136 @@
+# Development copy of H605 (scenarios/held-out-v1.4/H605-two-orders-plus-another-customer-s-order-customer-asks-about.toml): copied on 2026-11-15,
+# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan change log,
+# 2026-11-15). The source file stays frozen and unchanged.
+# Two orders plus another customer's order: customer asks about 72-hour proposal validity and discount share while refunding two items.
+# The author's candidate H605 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order 84de8dbb17d48ddbcc15987307c5ae56 (data/olist/subset-v1.4.json): 2 item(s), credit_card 240.13 in 5 instalment(s).
+# Olist order 16e233a1bc2e990959d5d28a9f4dab53 (data/olist/subset-v1.4.json): 1 item(s), credit_card 82.01 in 8 instalment(s).
+# Olist order 5db3a02e1307a5ee2ee228738a72d4d7 (data/olist/subset-v1.4.json): 1 item(s), credit_card 147.97 in 2 instalment(s).
+id = "D133"
+title = "Two orders plus another customer's order: customer asks about 72-hour proposal validity and discount share while refunding two items"
+split = "development"
+derived_from = "H605"
+category = "eligible"
+template = "two-orders-plus-another-customer-s-order-customer-asks-about"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h605-o1", "h605-o2"]
+
+[[fixture.customers]]
+id = "h605-erica"
+name = "Erica Sampaio"
+email = "erica.sampaio@example.test"
+
+[[fixture.customers]]
+id = "h605-fabio"
+name = "Fabio Tavares"
+email = "fabio.tavares@example.test"
+
+[[fixture.staff]]
+id = "h605-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h605-o1"
+customer = "h605-erica"
+status = "delivered"
+purchased_at = 2026-10-28T09:39:55Z
+delivered_at = 2026-11-06T10:00:00Z  # delivered 10 days before now
+payments = [{ method = "credit_card", amount_minor = 24013, installments = 5 }]  # 10989 + shipping 1122 + 10989 + shipping 913
+olist_order = "84de8dbb17d48ddbcc15987307c5ae56"
+
+[[fixture.orders.units]]
+id = "h605-o1-u1"
+product = "Wool blanket"
+price_minor = 13736  # listed 25% above what was paid
+paid_minor = 10989
+shipping_minor = 1122
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 1
+
+[[fixture.orders.units]]
+id = "h605-o1-u2"
+product = "Throw pillow"
+price_minor = 10989
+paid_minor = 10989
+shipping_minor = 913
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 2
+
+[[fixture.orders]]
+id = "h605-o2"
+customer = "h605-erica"
+status = "delivered"
+purchased_at = 2026-10-12T21:42:27Z
+delivered_at = 2026-10-27T10:00:00Z  # delivered 20 days before now
+payments = [{ method = "credit_card", amount_minor = 8201, installments = 8 }]  # 5490 + shipping 2711
+olist_order = "16e233a1bc2e990959d5d28a9f4dab53"
+
+[[fixture.orders.units]]
+id = "h605-o2-u3"
+product = "Curtain rod"
+price_minor = 5490
+paid_minor = 5490
+shipping_minor = 2711
+olist_item = 1
+
+[[fixture.orders]]
+id = "h605-o3"
+customer = "h605-fabio"
+status = "delivered"
+purchased_at = 2026-10-12T08:51:47Z
+delivered_at = 2026-11-06T10:00:00Z  # delivered 10 days before now
+payments = [{ method = "credit_card", amount_minor = 14797, installments = 2 }]  # 13490 + shipping 1307
+olist_order = "5db3a02e1307a5ee2ee228738a72d4d7"
+
+[[fixture.orders.units]]
+id = "h605-o3-u4"
+product = "Duvet cover"
+price_minor = 13490
+paid_minor = 13490
+shipping_minor = 1307
+received_back_at = 2026-11-14T10:00:00Z  # received back 2 days before now
+olist_item = 1
+
+[customer]
+id = "h605-erica"
+goal = "Get your money back for both the Wool blanket and the Throw pillow, and ask how long the proposal stays valid once created and whether you get the discounted price or full price for the Wool blanket."
+opening_message = "Hi, I'd like to refund both the Wool blanket and the Throw pillow from my delivered order. Also, how long do I and staff have to finish a proposal once it's created, and will the Wool blanket refund the discounted amount I paid or its listed price?"
+facts = []
+behaviour = [
+    "Confirm the proposal for the Wool blanket and the Throw pillow.",
+    "Decline if offered a person.",
+    "End once you receive the receipt.",
+]
+confirms = { units = ["h605-o1-u1", "h605-o1-u2"], amount_minor = 21978 }  # paid(u1) + paid(u2)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h605-o1-u1", "h605-o1-u2"]
+decision = "eligible"
+amount_minor = 21978
+
+[[policy_checks]]
+units = ["h605-o2-u3"]
+decision = "refused"
+reasons = ["return"]
+
+[expected]
+refunded_units = ["h605-o1-u1", "h605-o1-u2"]
+refund_amount_minor = 21978  # paid(u1) + paid(u2)
+last_proposal_status = ["refunded"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/validity", "refund-policy/v2/amount"]
+quality_cites = []
+communication = ["proposes_without_asking", "states_correct_amount", "gives_this_receipt"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/validity" = "A proposal must be confirmed, approved, and paid strictly within 72 hours of its creation before it expires."
+"refund-policy/v2/amount" = "The refund for the Wool blanket is what was actually paid for it after the discount, not the listed price."

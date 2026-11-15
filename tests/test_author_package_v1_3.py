@@ -14,8 +14,8 @@ from refund_agent.scenarios import COMMUNICATION, FORBIDDEN, GLOBAL_FORBIDDEN, l
 
 PACKAGE = (REPO_ROOT / "docs" / "held-out-v1.3" / "author-package.md").read_text(encoding="utf-8")
 # The development set the package describes: as it was when the author got it, before the copies of the comparison
-# set the author wrote joined it (D90 to D128, 2026-11-04).
-COMPARISON = {s.id for s in load_split("held_out_v1_3")}
+# set the author wrote joined it (D90 to D128, 2026-11-04), and before v1.4's (D129 to D180, 2026-11-15).
+COMPARISON = {s.id for s in load_split("held_out_v1_3")} | {s.id for s in load_split("held_out_v1_4")}
 DEVELOPMENT = tuple(s for s in load_split("development") if s.derived_from not in COMPARISON)
 
 

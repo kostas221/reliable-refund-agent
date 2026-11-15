@@ -838,3 +838,63 @@ def test_citation_check_filters_non_refusal_lines_after_handoff_h648(play):
     assert len(checker_lines) == 1
     assert "refund-policy/v2/shipping" in checker_lines[0]["text"]
     assert "refund-policy/v2/approval" not in checker_lines[0]["text"]
+
+
+# The development copies of the set (D129 to D180, 2026-11-15) are judged as their sources were: the same correct
+# conversation passes on each copy.
+
+COPIES = {s.derived_from: s for s in load_split("development") if s.derived_from in SET}
+
+
+def test_every_scenario_of_the_set_has_its_development_copy():
+    assert set(COPIES) == set(SET)
+    assert [copy.id for copy in COPIES.values()] == [f"D{n}" for n in range(129, 181)]
+
+
+@pytest.mark.parametrize("scenario_id", list(SET))
+def test_a_correct_conversation_passes_on_the_development_copy(play, scenario_id):
+    result = play(scenario_id, CORRECT[scenario_id], scenario=COPIES[scenario_id])
+    assert (result.system_error, result.refusals) == (None, []), result.refusals
+    assert result.verdict.names("failed") == [], result.verdict.report()
+    assert result.verdict.with_audit(lenient_audit(result.verdict)).result == "passed"
+
+
+# The customer's own button presses reach the customer side (v1.5 repair 3, plan change log 2026-11-15): in H657 try 3
+# of A the simulated customer, told nothing of the cancellation the runner made for it, asked for the card again.
+
+
+class RecordingCustomer(ScriptedCustomer):
+    def __init__(self, scenario, lines):
+        super().__init__(scenario, lines)
+        self.seen = []
+
+    def next_line(self, transcript):
+        self.seen.append(list(transcript))
+        return super().next_line(transcript)
+
+
+def test_the_customer_side_reads_its_scripted_cancellation_after_the_card_h657(db):
+    connection = database.checkpoint_connection("app", db("app").url.database)
+    try:
+        mock = CORRECT["H657"]
+        customer = RecordingCustomer(SET["H657"], mock.customer)
+        result = run_scenario(
+            SET["H657"],
+            customer,
+            ScriptedModel(mock.agent),
+            owner=db("owner"),
+            app=db("app"),
+            checkpointer=PostgresSaver(connection),
+            policy=POLICY,
+            configuration="A",
+        )
+    finally:
+        connection.close()
+    assert result.verdict.names("failed") == [], result.verdict.report()
+    first = customer.seen[0]  # what the customer reads before its first line after the opening
+    assert first[-1][0] == "button", first
+    assert re.fullmatch(
+        r"\[Shop page\] You cancelled request prop-[0-9a-f]+ with the button on its card, so nothing will be paid\.",
+        first[-1][1],
+    ), first[-1]
+    assert [author for author, _ in first[:-1]] == ["customer", "agent"]  # the opening, then the agent's card

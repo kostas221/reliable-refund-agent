@@ -671,6 +671,10 @@ DERIVE_NOTE_V1_3 = (
     "copied on 2026-11-04,\n# after the comparison of v1.3 used its set (runs/comparison-v1.3-20261103T155348Z; plan "
     "change log,\n# 2026-11-04). The source file stays frozen and unchanged."
 )
+DERIVE_NOTE_V1_4 = (
+    "copied on 2026-11-15,\n# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan "
+    "change log,\n# 2026-11-15). The source file stays frozen and unchanged."
+)
 
 
 def main() -> None:
@@ -686,6 +690,7 @@ def main() -> None:
             "held_out_v1_2": DERIVE_NOTE_V1_2,
             "stress_v1_2": DERIVE_NOTE_V1_2,
             "held_out_v1_3": DERIVE_NOTE_V1_3,
+            "held_out_v1_4": DERIVE_NOTE_V1_4,
         }
         for held_out_id, new_id in zip(pairs[::2], pairs[1::2], strict=True):
             (source,) = (path for split in notes for path in SPLIT_DIRS[split].glob(f"{held_out_id}-*.toml"))

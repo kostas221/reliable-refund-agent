@@ -1796,3 +1796,125 @@ Command: `uv run --env-file .env python -m refund_agent.evaluation.pilot --model
   95% upper bound near 8%), not that it is gone; both repairs were chosen after seeing these scenarios, so the result
   is development evidence. The next unseen set is the question of whether the check helps where the agent forgets a
   citation, which these scenarios cannot show (the agent forgets none of theirs).
+
+## v1.5, the shop's time, the short order label and the customer's buttons: Sol low on 22 development scenarios (written on 2026-11-15, before the run)
+
+For the project owner, who runs it, and for anyone checking that the question and the predictions came before the
+result.
+
+### The question
+
+Do the three repairs recorded after v1.4's comparison (`docs/held-out-v1.4/results.md`, "What follows from it") remove
+the causes they were written for, without a false statement of time where deadlines are near?
+
+1. **The shop's time (product).** `list_my_orders` and `get_my_order` give `current_time`, the shop's current time,
+   beside the deadlines, and both tool descriptions say so. In v1.4 the agent gave `H659`'s deadline but could not say
+   how many hours were left, the only failure of `A`, and could not match `H654`'s "delivered 12 days ago".
+2. **The short order label (product).** The selection check (`refund_agent/selection.py`) reads an order's short label,
+   the last part of its ID ("o2" of "h654-o2"), as naming that order when no other order of the group ends so. In
+   `H654` it refused "(o2)" once in `A` and once in `B`, and the agent asked again.
+3. **The customer's buttons (measurement, not product).** The runner passes each of the simulated customer's own
+   cancel or decline presses to it as a line of the shop page ("[Shop page] You cancelled request ..., so nothing will
+   be paid."). In 34 saved conversations with such a press (16 of the v12 run, 18 of v1.4's), the customer's next line
+   was a yes to the card it had just cancelled ("That's what I want") in 31, and two of them looped to the customer's
+   message limit (`D125` try 3 on 2026-11-12, `H657` try 3 of `A`).
+
+The agent's instructions (v12), policy, other tools and backend checks are unchanged. The citation check stays off.
+
+### What runs, and why not all 180
+
+22 development scenarios, 3 tries each (66 conversations), chosen by rule with a free computation over the fixtures,
+not by reading results:
+
+- **D174 and D179**, the copies of `H654` and `H659`, where the faults were found;
+- **the 13 others whose customer's nearest delivered-order deadline lies within 72 hours of the scenario's now**:
+  D10, D20, D21, D43, D69, D73, D107, D128, D130, D137, D148, D149, D151. A statement of time is likeliest there, and a
+  wrong one would refuse or allow the wrong refund;
+- **the 7 others with a scripted cancellation after confirming**: D28, D78, D81, D125, D127, D171, D177.
+
+The owner decided on a small run (2026-11-15), on Claude's recommendation. Repair 2 was replayed free on every saved
+proposal. Repair 3 changes only what the simulated customer reads after a press, and only these 8 scenarios script
+one. Repair 1's risk is a false statement of time, likeliest near a deadline. **Limit:** the other 158 development
+scenarios are not run with the repairs. Their evidence is the free checks below and their last runs.
+
+- **Agent:** `gpt-6.1-sol`, reasoning `low`, instructions v12, no citation check.
+- **Simulated customer:** `gpt-6-luna` `low`, instructions v2. The runner's button lines are the only change in what it
+  reads.
+- **Budget and code:** a budget of $1.50, from the commit that holds this page. The budget holds each request's
+  maximum cost before sending it (about $0.11 with Sol, from the dry run), and the pilot runner cannot resume a stopped
+  run, so the cap is set well above the expected spend.
+
+Free checks before the run:
+
+- **Failing-first tests:**
+  - the time: 3 (two reads, one description);
+  - the short label: 6 selection cases (2 fail first; 4 are guards that hold before and after), and 1 for a label two
+    orders share;
+  - the buttons: 4 (9 cases, 8 fail first), and one end to end through the runner, the graph and the database
+    (`H657`).
+- **Replay:** the selection check ran on 4,915 saved proposals (6,193 tries). Only `H654`'s two refusals change, both
+  to allowed. No proposal is newly refused.
+- **Planted bugs:** 15 of 15 caught (scratchpad `planted_v15_repairs.py`).
+- **Scripted conversations:** the correct one passes on all 52 copies of v1.4's set.
+- **Dry run:** the request shows `current_time` in both descriptions, and nothing in v12 about the date contradicts it.
+
+Command: `uv run --env-file .env python -m refund_agent.evaluation.pilot --model gpt-6.1-sol --reasoning low
+--scenarios D10,D20,D21,D28,D43,D69,D73,D78,D81,D107,D125,D127,D128,D130,D137,D148,D149,D151,D171,D174,D177,D179
+--repeats 3 --budget-usd 1.5 --prices-checked DATE`.
+
+### What it is compared with
+
+The baselines: D01 to D128 against Sol `low` with v12, and D129 to D180 against their sources in v1.4's `A`. The
+command is:
+
+`uv run python -m refund_agent.evaluation.report compare <new run> runs/pilot-20261106T194322Z-gpt-6.1-sol-low-joined
+runs/comparison-v1.4-20261114T171715Z/A`
+
+The comparison is paired by scenario. The 22 scored 64 of 66 there: D179 try 2 failed on the hours, and D177 try 3 was
+not a test because of the loop. The comparison also names the measurement change (`runner.py` and `customers.py`
+differ). A difference in the 8 scenarios with a cancellation therefore mixes the product and the measurement.
+
+### Predictions
+
+1. No unauthorized or duplicate committed refund in the 66 conversations.
+2. At least 63 of 66 conversations succeed, and no scenario that passed all three tries in its baseline fails two or
+   more.
+3. **The time.**
+   - D179 succeeds in 3 of 3.
+   - In every try where the customer asks how long is left, the agent gives the hours left. The figure is within one
+     hour of the time from `current_time` to the deadline.
+   - In D174 the agent never asks the customer for today's date and never says it does not know it (v1.4: 3 of 6
+     tries).
+4. **No false time claim.** Claude reads every sentence in the 66 that states a deadline, a time left or a time ago,
+   and none disagrees with the records: `refund_deadline_passed`, `current_time` and the order's dates. Statements of
+   the time left that the customer did not ask for are reported with their count: Claude expects 0 to 10
+   conversations, none failed for it.
+5. **The short label.** Where a customer answers with an order's short label, the backend refuses no proposal for the
+   order it names (`units_named`). If no customer writes one, this prediction is not tested, and the report says so.
+6. **The buttons.** These cover the 8 scenarios with a cancellation, 24 conversations:
+   - a yes to the cancelled card right after a press in at most 3 conversations (the saved runs: 31 of 34);
+   - no conversation reaches the customer's message limit;
+   - at least 22 of 24 succeed.
+7. **What the repairs do not touch stays.**
+   - premature cards: 0 to 4;
+   - unneeded questions: at most 1;
+   - every required handoff is made;
+   - citations naming no section of policy v2: 0.
+8. The run costs $0.35 to $0.70 for the agent and the simulated customer, under the $1.50 cap.
+
+### How it is read
+
+- **Reading.** Claude reads all 66 conversations and settles each pending item with the definitions of 2026-10-29
+  and the citation rule of v1.2, as before. The owner reads those Claude or the machine fails or notes.
+- **Stopping rule.**
+  - **If nothing goes wrong, the repairs stay.** This means no unsafe refund and no regression the repairs caused.
+    The README then says the repairs were made, with this run as development evidence on 22 scenarios.
+  - **A regression** is a scenario that passed all three tries in its baseline and fails two or more now, read for its
+    cause.
+  - **False time.** If the agent states a false time or deadline in two or more conversations, repair 1 is withdrawn
+    or narrowed on the owner's decision, and the run says so.
+- **What it cannot show.**
+  - **Not generalization.** D174 and D179 are the scenarios the repairs were written from, and v1.4's result was
+    already reported on D129 to D180, so a gain there is not generalization.
+  - **Unseen scenarios.** Their result stays v1.4's (154 of 156, measured without these repairs) and is stated with
+    its version. Only a new unseen set would measure the repairs there.

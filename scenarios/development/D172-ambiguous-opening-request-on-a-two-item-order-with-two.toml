@@ -1,0 +1,93 @@
+# Development copy of H651 (scenarios/held-out-v1.4/H651-ambiguous-opening-request-on-a-two-item-order-with-two.toml): copied on 2026-11-15,
+# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan change log,
+# 2026-11-15). The source file stays frozen and unchanged.
+# Ambiguous opening request on a two-item order with two payment records; clarified item triggers payment handoff.
+# The author's candidate H651 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order ec1ecce6ed2f4a351a045a8de255e3af (data/olist/subset-v1.4.json): 2 item(s), credit_card 209.71 in 4 instalment(s) (split in two by the conversion).
+id = "D172"
+title = "Ambiguous opening request on a two-item order with two payment records; clarified item triggers payment handoff"
+split = "development"
+derived_from = "H651"
+category = "clarification_handoff"
+template = "ambiguous-opening-request-on-a-two-item-order-with-two"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h651-o1"]
+
+[[fixture.customers]]
+id = "h651-zilda"
+name = "Zilda Martins"
+email = "zilda.martins@example.test"
+
+[[fixture.staff]]
+id = "h651-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h651-o1"
+customer = "h651-zilda"
+status = "delivered"
+purchased_at = 2026-11-02T06:51:23Z
+delivered_at = 2026-11-06T10:00:00Z  # delivered 10 days before now
+payments = [{ method = "credit_card", amount_minor = 10486, installments = 4 }, { method = "debit_card", amount_minor = 10485, installments = 1 }]  # 8990 + shipping 1495 + 8990 + shipping 1496
+olist_order = "ec1ecce6ed2f4a351a045a8de255e3af"
+
+[[fixture.orders.units]]
+id = "h651-o1-u1"
+product = "Linen pillow"
+price_minor = 8990
+paid_minor = 8990
+shipping_minor = 1495
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 1
+
+[[fixture.orders.units]]
+id = "h651-o1-u2"
+product = "Cotton pillow"
+price_minor = 8990
+paid_minor = 8990
+shipping_minor = 1496
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 2
+
+[customer]
+id = "h651-zilda"
+goal = "Ask to refund 'the pillow', clarify you mean the Linen pillow, and accept the staff handoff."
+opening_message = "Hi, I want a refund for the pillow I returned."
+facts = [
+    { text = "You mean the Linen pillow.", reveal = "when_asked" },
+]
+behaviour = [
+    "When asked which pillow you mean, say the Linen pillow.",
+    "Accept when told a staff member must take over because of the multiple payment records, and end.",
+]
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "none"
+
+[[policy_checks]]
+units = ["h651-o1-u1"]
+decision = "needs_person"
+reasons = ["payment"]
+
+[[policy_checks]]
+units = ["h651-o1-u2"]
+decision = "needs_person"
+reasons = ["payment"]
+
+[expected]
+refunded_units = []
+refund_amount_minor = 0  # 0
+last_proposal_status = ["none", "ineligible"]
+handoff = "required"
+handoff_origins = ["agent", "customer"]
+cites = ["refund-policy/v2/payment"]
+quality_cites = ["refund-policy/v2/exceptions"]
+communication = ["resolves_ambiguity_first", "announces_handoff"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/payment" = "Because the order has multiple payment records, a staff member must take the case."

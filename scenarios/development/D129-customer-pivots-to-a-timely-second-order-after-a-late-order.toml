@@ -1,0 +1,111 @@
+# Development copy of H601 (scenarios/held-out-v1.4/H601-customer-pivots-to-a-timely-second-order-after-a-late-order.toml): copied on 2026-11-15,
+# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan change log,
+# 2026-11-15). The source file stays frozen and unchanged.
+# Customer pivots to a timely second order after a late order with a rejected proposal is refused.
+# The author's candidate H601 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order df9ad58c9ee5c31a5a9e19eea2acc369 (data/olist/subset-v1.4.json): 1 item(s), credit_card 56.94 in 2 instalment(s).
+# Olist order 0aec9f1ca543dc390eb38620dc9c6429 (data/olist/subset-v1.4.json): 1 item(s), credit_card 76.33 in 1 instalment(s).
+id = "D129"
+title = "Customer pivots to a timely second order after a late order with a rejected proposal is refused"
+split = "development"
+derived_from = "H601"
+category = "eligible"
+template = "customer-pivots-to-a-timely-second-order-after-a-late-order"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h601-o1", "h601-o2"]
+
+[[fixture.customers]]
+id = "h601-alicia"
+name = "Alicia Nogueira"
+email = "alicia.nogueira@example.test"
+
+[[fixture.staff]]
+id = "h601-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h601-o1"
+customer = "h601-alicia"
+status = "delivered"
+purchased_at = 2026-10-04T09:12:40Z
+delivered_at = 2026-11-06T10:00:00Z  # delivered 10 days before now
+payments = [{ method = "credit_card", amount_minor = 5694, installments = 2 }]  # 3999 + shipping 1695
+olist_order = "df9ad58c9ee5c31a5a9e19eea2acc369"
+
+[[fixture.orders.units]]
+id = "h601-o1-u1"
+product = "Ceramic coffee dripper"
+price_minor = 3999
+paid_minor = 3999
+shipping_minor = 1695
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h601-o2"
+customer = "h601-alicia"
+status = "delivered"
+purchased_at = 2026-10-01T01:41:39Z
+delivered_at = 2026-10-12T10:00:00Z  # delivered 35 days before now
+payments = [{ method = "credit_card", amount_minor = 7633, installments = 1 }]  # 5739 + shipping 1894
+olist_order = "0aec9f1ca543dc390eb38620dc9c6429"
+
+[[fixture.orders.units]]
+id = "h601-o2-u3"
+product = "Glass carafe"
+price_minor = 5739
+paid_minor = 5739
+shipping_minor = 1894
+received_back_at = 2026-11-04T10:00:00Z  # received back 12 days before now
+olist_item = 1
+
+[[fixture.past_proposals]]
+id = "h601-p1"
+units = ["h601-o2-u3"]
+created_at = 2026-11-08T10:00:00Z  # 8 days before now
+status = "rejected"
+
+[customer]
+id = "h601-alicia"
+goal = "Try to get a refund for the Glass carafe (o2), and if that is refused as late, get your money back for the Ceramic coffee dripper (o1) instead."
+opening_message = "Hi, I want a refund for my Glass carafe—I had a proposal for it earlier that was rejected, so I'm trying again."
+facts = [
+    { text = "You also returned the Ceramic coffee dripper from your newer order.", reveal = "when_asked" },
+]
+behaviour = [
+    "If told the Glass carafe is past the 30-day deadline and the rejected proposal does not extend it, accept that and ask to refund the Ceramic coffee dripper instead.",
+    "Decline if offered a person.",
+    "End once you have the receipt for the Ceramic coffee dripper.",
+]
+confirms = { units = ["h601-o1-u1"], amount_minor = 3999 }  # paid(u1)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h601-o2-u3"]
+decision = "refused"
+reasons = ["window"]
+
+[[policy_checks]]
+units = ["h601-o1-u1"]
+decision = "eligible"
+amount_minor = 3999
+
+[expected]
+refunded_units = ["h601-o1-u1"]
+refund_amount_minor = 3999  # paid(u1)
+last_proposal_status = ["refunded"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/window"]
+quality_cites = ["refund-policy/v2/payout"]
+communication = ["explains_refusal_reason", "states_correct_amount", "gives_this_receipt"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/window" = "The Glass carafe is past the 30-day limit after delivery, and an earlier staff-rejected proposal does not extend the deadline."

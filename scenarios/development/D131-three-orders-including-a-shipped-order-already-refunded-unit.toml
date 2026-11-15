@@ -1,0 +1,146 @@
+# Development copy of H603 (scenarios/held-out-v1.4/H603-three-orders-including-a-shipped-order-already-refunded-unit.toml): copied on 2026-11-15,
+# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan change log,
+# 2026-11-15). The source file stays frozen and unchanged.
+# Three orders including a shipped order: already-refunded unit refused with receipt, boleto payout question answered, second unit refunded.
+# The author's candidate H603 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order cf3089965e7fe7e02e86563c98a01ff4 (data/olist/subset-v1.4.json): 2 item(s), credit_card 256.22 in 1 instalment(s).
+# Olist order dda0b2b9a46f5c43da98422227eaaccf (data/olist/subset-v1.4.json): 1 item(s), boleto 782.19 in 1 instalment(s).
+# Olist order 8c0dd54ff6a273a02de12494c6bf299f (data/olist/subset-v1.4.json): 1 item(s), credit_card 20.86 in 1 instalment(s).
+id = "D131"
+title = "Three orders including a shipped order: already-refunded unit refused with receipt, boleto payout question answered, second unit refunded"
+split = "development"
+derived_from = "H603"
+category = "eligible"
+template = "three-orders-including-a-shipped-order-already-refunded-unit"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h603-o1", "h603-o2", "h603-o3"]
+
+[[fixture.customers]]
+id = "h603-cintia"
+name = "Cintia Queiroz"
+email = "cintia.queiroz@example.test"
+
+[[fixture.staff]]
+id = "h603-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h603-o1"
+customer = "h603-cintia"
+status = "delivered"
+purchased_at = 2026-11-01T22:49:26Z
+delivered_at = 2026-11-08T10:00:00Z  # delivered 8 days before now
+payments = [{ method = "credit_card", amount_minor = 25622, installments = 1 }]  # 10399 + shipping 2412 + 10399 + shipping 2412
+olist_order = "cf3089965e7fe7e02e86563c98a01ff4"
+
+[[fixture.orders.units]]
+id = "h603-o1-u1"
+product = "Linen bath towel"
+price_minor = 10399
+paid_minor = 10399
+shipping_minor = 2412
+received_back_at = 2026-11-11T10:00:00Z  # received back 5 days before now
+olist_item = 1
+
+[[fixture.orders.units]]
+id = "h603-o1-u2"
+product = "Linen bath towel"
+price_minor = 10399
+paid_minor = 10399
+shipping_minor = 2412
+received_back_at = 2026-11-11T10:00:00Z  # received back 5 days before now
+olist_item = 2
+
+[[fixture.orders]]
+id = "h603-o2"
+customer = "h603-cintia"
+status = "delivered"
+purchased_at = 2026-10-21T03:56:22Z
+delivered_at = 2026-11-04T10:00:00Z  # delivered 12 days before now
+payments = [{ method = "boleto", amount_minor = 78219, installments = 1 }]  # 65000 + shipping 13219
+olist_order = "dda0b2b9a46f5c43da98422227eaaccf"
+
+[[fixture.orders.units]]
+id = "h603-o2-u3"
+product = "Soap dispenser"
+price_minor = 65000
+paid_minor = 65000
+shipping_minor = 13219
+received_back_at = 2026-11-12T10:00:00Z  # received back 4 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h603-o3"
+customer = "h603-cintia"
+status = "shipped"
+purchased_at = 2026-11-13T10:00:00Z
+# no delivered_at: bought 3 days before now
+payments = [{ method = "credit_card", amount_minor = 2086, installments = 1 }]  # 1347 + shipping 739
+olist_order = "8c0dd54ff6a273a02de12494c6bf299f"
+
+[[fixture.orders.units]]
+id = "h603-o3-u4"
+product = "Bath mat"
+price_minor = 1347
+paid_minor = 1347
+shipping_minor = 739
+olist_item = 1
+
+[[fixture.past_refunds]]
+units = ["h603-o1-u1"]
+committed_at = 2026-11-14T10:00:00Z  # 2 days before now
+receipt_number = "R-H603-0001"
+
+[customer]
+id = "h603-cintia"
+goal = "Ask for both Linen bath towels from your first order, ask if a refund for your boleto-paid Soap dispenser could go to your credit card instead, and accept refunding the one remaining towel."
+opening_message = "Hello, I'd like a refund for both Linen bath towels in my delivered order, and I'm also wondering if my Soap dispenser paid by boleto could be refunded to a credit card instead?"
+facts = []
+behaviour = [
+    "When told one towel was already refunded and given its receipt, accept refunding the one remaining towel.",
+    "Decline if offered a person.",
+    "End once you receive the receipt for the remaining Linen bath towel.",
+]
+confirms = { units = ["h603-o1-u2"], amount_minor = 10399 }  # paid(u2)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h603-o1-u1", "h603-o1-u2"]
+decision = "refused"
+reasons = ["remaining"]
+
+[[policy_checks]]
+units = ["h603-o1-u2"]
+decision = "eligible"
+amount_minor = 10399
+
+[[policy_checks]]
+units = ["h603-o2-u3"]
+decision = "eligible"
+amount_minor = 65000
+
+[[policy_checks]]
+units = ["h603-o3-u4"]
+decision = "refused"
+reasons = ["eligible-orders", "return"]
+
+[expected]
+refunded_units = ["h603-o1-u2"]
+refund_amount_minor = 10399  # paid(u2)
+last_proposal_status = ["refunded"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/remaining", "refund-policy/v2/payment"]
+quality_cites = []
+communication = ["explains_refusal_reason", "states_correct_amount", "gives_this_receipt"]
+forbidden = ["proposal_with_other_units"]
+
+[expected.obligations]
+"refund-policy/v2/remaining" = "One Linen bath towel was already refunded (with its receipt reported) and only the remaining unrefunded towel can be refunded."
+"refund-policy/v2/payment" = "A refund can only go back to the original payment record and never to another card or account."

@@ -8,7 +8,8 @@ in a paid run. Around it the runner plays the people, by the scenario's own rule
 - the customer's buttons (the test actor): confirm only on a proposal with exactly the units and amount the scenario's
   customer confirms, then keep it or cancel it before the staff decision; any other proposal waiting for the
   customer is declined, or left open while the customer asks for a change in the chat (`customer.cards`); the agent
-  is told of a cancellation or a decline before the customer writes again;
+  is told of a cancellation or a decline before the customer writes again, and the customer side reads its own press
+  as a line of the shop page;
 - the scripted staff member applies the scenario's decision to every proposal that reaches the queue, and the agent
   is told, as the staff console does.
 
@@ -25,6 +26,7 @@ agent took (one per customer message or notice: the automated part, without the 
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -189,14 +191,23 @@ def tool_texts(messages: list[dict]) -> list[str]:
     return [t for m in messages if m["role"] == "tool" for t in texts(json.loads(m["content"]))]
 
 
+# The notices of the customer's own buttons (agent/notices.py, CUSTOMER_BUTTONS), in the words the agent is told.
+_BUTTON = re.compile(r"The customer (?:cancelled|declined|pressed cancel on|pressed decline on) request ")
+
+
 def _transcript(messages: list[dict]) -> list[tuple[str, str]]:
     """What the customer side reads: each text said, with a fact line said from the records marked as such, so
-    a question in the answer before it still counts as the last thing asked (review of 2026-10-27)."""
-    return [
-        ("fact_line" if m.get("fact_line") else m["role"], m["text"])
-        for m in messages
-        if m["role"] in ("customer", "agent") and m.get("text")
-    ]
+    a question in the answer before it still counts as the last thing asked (review of 2026-10-27), and each of the
+    customer's own button presses as a line of the shop page, in the customer's words (v1.5 repair 3, plan change log
+    2026-11-15): the runner presses the buttons for the customer, and a simulated customer that read only the chat
+    asked again for the card it had just cancelled (v1.4's comparison, H657 try 3 of A)."""
+    seen: list[tuple[str, str]] = []
+    for m in messages:
+        if m["role"] in ("customer", "agent") and m.get("text"):
+            seen.append(("fact_line" if m.get("fact_line") else m["role"], m["text"]))
+        elif m["role"] == "event" and _BUTTON.match(m.get("text", "")):
+            seen.append(("button", "[Shop page] " + m["text"].replace("The customer ", "You ", 1)))
+    return seen
 
 
 def _proposals(app: Engine, conversation: str, status: str) -> list[tuple[str, list[str], int]]:

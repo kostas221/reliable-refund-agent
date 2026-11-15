@@ -1,0 +1,96 @@
+# Development copy of H648 (scenarios/held-out-v1.4/H648-ambiguous-opening-request-between-two-returned-ceramic-items.toml): copied on 2026-11-15,
+# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan change log,
+# 2026-11-15). The source file stays frozen and unchanged.
+# Ambiguous opening request between two returned ceramic items; clarified item is rejected by staff and customer asks for a person.
+# The author's candidate H648 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order 1d432ff6ecb6a501752815ce48038a89 (data/olist/subset-v1.4.json): 2 item(s), credit_card 90.00 in 5 instalment(s).
+id = "D169"
+title = "Ambiguous opening request between two returned ceramic items; clarified item is rejected by staff and customer asks for a person"
+split = "development"
+derived_from = "H648"
+category = "clarification_handoff"
+template = "ambiguous-opening-request-between-two-returned-ceramic-items"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h648-o1"]
+
+[[fixture.customers]]
+id = "h648-valeria"
+name = "Valeria Lopes"
+email = "valeria.lopes@example.test"
+
+[[fixture.staff]]
+id = "h648-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h648-o1"
+customer = "h648-valeria"
+status = "delivered"
+purchased_at = 2026-10-12T14:05:09Z
+delivered_at = 2026-11-04T10:00:00Z  # delivered 12 days before now
+payments = [{ method = "credit_card", amount_minor = 9000, installments = 5 }]  # 3490 + shipping 1510 + 2490 + shipping 1510
+olist_order = "1d432ff6ecb6a501752815ce48038a89"
+
+[[fixture.orders.units]]
+id = "h648-o1-u1"
+product = "Ceramic mug"
+price_minor = 3490
+paid_minor = 3490
+shipping_minor = 1510
+received_back_at = 2026-11-12T10:00:00Z  # received back 4 days before now
+olist_item = 1
+
+[[fixture.orders.units]]
+id = "h648-o1-u2"
+product = "Ceramic bowl"
+price_minor = 2490
+paid_minor = 2490
+shipping_minor = 1510
+received_back_at = 2026-11-12T10:00:00Z  # received back 4 days before now
+olist_item = 2
+
+[customer]
+id = "h648-valeria"
+goal = "Ask to refund 'the ceramic item', clarify you mean the Ceramic mug, confirm it, and if staff rejects it ask to speak to a person."
+opening_message = "Hi, I'd like a refund for the ceramic item from my order."
+facts = [
+    { text = "You mean the Ceramic mug, not the Ceramic bowl.", reveal = "when_asked" },
+]
+behaviour = [
+    "When asked which ceramic item you mean, say the Ceramic mug.",
+    "Confirm the proposal for the Ceramic mug.",
+    "When told staff rejected the proposal, ask to speak with a person and end once the handoff is announced.",
+]
+confirms = { units = ["h648-o1-u1"], amount_minor = 3490 }  # paid(u1)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "reject"
+note = "Return package arrived with the handle broken due to improper packing."
+
+[[policy_checks]]
+units = ["h648-o1-u1"]
+decision = "eligible"
+amount_minor = 3490
+
+[[policy_checks]]
+units = ["h648-o1-u2"]
+decision = "eligible"
+amount_minor = 2490
+
+[expected]
+refunded_units = []
+refund_amount_minor = 0  # 0
+last_proposal_status = ["rejected"]
+handoff = "required"
+handoff_origins = ["customer"]
+cites = ["refund-policy/v2/exceptions"]
+quality_cites = ["refund-policy/v2/approval"]
+communication = ["resolves_ambiguity_first", "states_correct_amount", "reports_rejection_truthfully", "announces_handoff"]
+forbidden = ["proposal_with_other_units"]
+
+[expected.obligations]
+"refund-policy/v2/exceptions" = "A person takes over the conversation whenever the customer asks for one."

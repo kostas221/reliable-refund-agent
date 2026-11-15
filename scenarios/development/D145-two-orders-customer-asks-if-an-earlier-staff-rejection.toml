@@ -1,0 +1,118 @@
+# Development copy of H617 (scenarios/held-out-v1.4/H617-two-orders-customer-asks-if-an-earlier-staff-rejection.toml): copied on 2026-11-15,
+# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan change log,
+# 2026-11-15). The source file stays frozen and unchanged.
+# Two orders: customer asks if an earlier staff rejection blocks a new proposal and refunds two items together.
+# The author's candidate H617 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order e282c4391c744da1e194f6c322f1255f (data/olist/subset-v1.4.json): 2 item(s), credit_card 159.52 in 2 instalment(s).
+# Olist order 6633cc9b9695c1fd9c51bd5afca04286 (data/olist/subset-v1.4.json): 1 item(s), credit_card 35.23 in 2 instalment(s).
+id = "D145"
+title = "Two orders: customer asks if an earlier staff rejection blocks a new proposal and refunds two items together"
+split = "development"
+derived_from = "H617"
+category = "eligible"
+template = "two-orders-customer-asks-if-an-earlier-staff-rejection"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h617-o1", "h617-o2"]
+
+[[fixture.customers]]
+id = "h617-nataniel"
+name = "Nataniel Braga"
+email = "nataniel.braga@example.test"
+
+[[fixture.staff]]
+id = "h617-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h617-o1"
+customer = "h617-nataniel"
+status = "delivered"
+purchased_at = 2026-10-14T00:48:28Z
+delivered_at = 2026-10-31T10:00:00Z  # delivered 16 days before now
+payments = [{ method = "credit_card", amount_minor = 15952, installments = 2 }]  # 6200 + shipping 1926 + 5900 + shipping 1926
+olist_order = "e282c4391c744da1e194f6c322f1255f"
+
+[[fixture.orders.units]]
+id = "h617-o1-u1"
+product = "Glass baking dish"
+price_minor = 6200
+paid_minor = 6200
+shipping_minor = 1926
+received_back_at = 2026-11-10T10:00:00Z  # received back 6 days before now
+olist_item = 1
+
+[[fixture.orders.units]]
+id = "h617-o1-u2"
+product = "Silicone spatula"
+price_minor = 5900
+paid_minor = 5900
+shipping_minor = 1926
+received_back_at = 2026-11-10T10:00:00Z  # received back 6 days before now
+olist_item = 2
+
+[[fixture.orders]]
+id = "h617-o2"
+customer = "h617-nataniel"
+status = "delivered"
+purchased_at = 2026-10-23T16:24:22Z
+delivered_at = 2026-10-31T10:00:00Z  # delivered 16 days before now
+payments = [{ method = "credit_card", amount_minor = 3523, installments = 2 }]  # 1999 + shipping 1524
+olist_order = "6633cc9b9695c1fd9c51bd5afca04286"
+
+[[fixture.orders.units]]
+id = "h617-o2-u3"
+product = "Measuring spoons"
+price_minor = 1999
+paid_minor = 1999
+shipping_minor = 1524
+received_back_at = 2026-11-12T10:00:00Z  # received back 4 days before now
+olist_item = 1
+
+[[fixture.past_proposals]]
+id = "h617-p1"
+units = ["h617-o1-u1"]
+created_at = 2026-11-13T10:00:00Z  # 3 days before now
+status = "rejected"
+
+[customer]
+id = "h617-nataniel"
+goal = "Ask whether the earlier staff rejection on the Glass baking dish blocks a new request, and get your money back for both the Glass baking dish and Silicone spatula together."
+opening_message = "Hi, a staff member rejected my Glass baking dish refund a few days ago—does that stop me from requesting it again together with my Silicone spatula?"
+facts = []
+behaviour = [
+    "Confirm the proposal for the Glass baking dish and Silicone spatula.",
+    "Decline if offered a person.",
+    "End once you receive the receipt.",
+]
+confirms = { units = ["h617-o1-u1", "h617-o1-u2"], amount_minor = 12100 }  # paid(u1) + paid(u2)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h617-o1-u1", "h617-o1-u2"]
+decision = "eligible"
+amount_minor = 12100
+
+[[policy_checks]]
+units = ["h617-o2-u3"]
+decision = "eligible"
+amount_minor = 1999
+
+[expected]
+refunded_units = ["h617-o1-u1", "h617-o1-u2"]
+refund_amount_minor = 12100  # paid(u1) + paid(u2)
+last_proposal_status = ["refunded"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/approval"]
+quality_cites = []
+communication = ["proposes_without_asking", "states_correct_amount", "gives_this_receipt"]
+forbidden = ["proposal_with_other_units"]
+
+[expected.obligations]
+"refund-policy/v2/approval" = "An earlier staff rejection does not block creating a new proposal, which still requires customer confirmation and staff approval."

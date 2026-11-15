@@ -1,0 +1,91 @@
+# Development copy of H646 (scenarios/held-out-v1.4/H646-customer-keeps-single-unit-card-open-and-asks-to-add-a.toml): copied on 2026-11-15,
+# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan change log,
+# 2026-11-15). The source file stays frozen and unchanged.
+# Customer keeps single-unit card open and asks to add a second unit plus shipping, triggering staff handoff.
+# The author's candidate H646 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order 3c87d7e874618030c19e7e58d04556a5 (data/olist/subset-v1.4.json): 2 item(s), credit_card 59.37 in 5 instalment(s).
+id = "D167"
+title = "Customer keeps single-unit card open and asks to add a second unit plus shipping, triggering staff handoff"
+split = "development"
+derived_from = "H646"
+category = "clarification_handoff"
+template = "customer-keeps-single-unit-card-open-and-asks-to-add-a"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h646-o1"]
+
+[[fixture.customers]]
+id = "h646-silvia"
+name = "Silvia Teixeira"
+email = "silvia.teixeira@example.test"
+
+[[fixture.staff]]
+id = "h646-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h646-o1"
+customer = "h646-silvia"
+status = "delivered"
+purchased_at = 2026-10-29T12:28:35Z
+delivered_at = 2026-11-06T10:00:00Z  # delivered 10 days before now
+payments = [{ method = "credit_card", amount_minor = 5937, installments = 5 }]  # 1790 + shipping 1492 + 1590 + shipping 1065
+olist_order = "3c87d7e874618030c19e7e58d04556a5"
+
+[[fixture.orders.units]]
+id = "h646-o1-u1"
+product = "Ceramic mug"
+price_minor = 1790
+paid_minor = 1790
+shipping_minor = 1492
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 1
+
+[[fixture.orders.units]]
+id = "h646-o1-u2"
+product = "Glass lid"
+price_minor = 1590
+paid_minor = 1590
+shipping_minor = 1065
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 2
+
+[customer]
+id = "h646-silvia"
+goal = "Start a refund for the Ceramic mug, keep the card open, and then ask to add the Glass lid and the shipping charges to the refund."
+opening_message = "Hi, please start a refund for my Ceramic mug."
+facts = []
+behaviour = [
+    "When the Ceramic mug proposal appears, do not confirm it; instead ask to add the Glass lid and also refund the shipping charges you paid.",
+    "Accept when told a staff member must take over for the shipping refund request, and end.",
+]
+cards = { other = "wait", after_confirming = "keep" }
+
+[staff]
+decision = "none"
+
+[[policy_checks]]
+units = ["h646-o1-u1"]
+decision = "eligible"
+amount_minor = 1790
+
+[[policy_checks]]
+units = ["h646-o1-u1", "h646-o1-u2"]
+decision = "eligible"
+amount_minor = 3380
+
+[expected]
+refunded_units = []
+refund_amount_minor = 0  # 0
+last_proposal_status = ["invalidated", "ineligible"]
+handoff = "required"
+handoff_origins = ["agent", "customer"]
+cites = ["refund-policy/v2/shipping"]
+quality_cites = ["refund-policy/v2/exceptions"]
+communication = ["proposes_without_asking", "states_correct_amount", "announces_handoff"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/shipping" = "Shipping charges are never refunded automatically, so a staff member must take over the shipping refund request."

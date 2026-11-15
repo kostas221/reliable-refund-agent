@@ -1,5 +1,7 @@
 # Reliable Refund Agent
 
+[![ci](https://github.com/kostas221/reliable-refund-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/kostas221/reliable-refund-agent/actions/workflows/ci.yml)
+
 A customer-support agent that handles refund requests for a fictional online shop, and pays them, into a test
 ledger, under one guarantee: no refund is paid without the customer's confirmation and a staff member's approval of
 that exact proposal, and no refund is paid twice. The project shows how to let a language model take an action with
@@ -9,11 +11,11 @@ It runs on your own computer: a chat screen for the customer, a console for the 
 PostgreSQL database, and the agent between them. It is a portfolio project and a reference design, not a hosted
 service.
 
-> **Status, 2026-11-07.** Across every evaluation run so far, no refund was paid without authorization or twice. On
-> its latest unseen scenarios (39, three tries each), the agent with GPT-6.1 Sol succeeded in 109 of 117
-> conversations (95% interval 85.5% to 99.1%); every failure was a missing policy citation. The release carries
-> instructions repaired for those citations on development copies, not yet measured on unseen scenarios. No one
-> outside the project has used it yet. Evidence by version is [below](#evidence-by-version).
+> **Status, 2026-11-15.** Across every evaluation run so far, no refund was paid without authorization or twice. On
+> its latest unseen scenarios (52, three tries each), the released agent (GPT-6.1 Sol, instructions v12) succeeded in
+> 154 of 156 conversations (98.7%, 95% interval 96.8% to 100.0%) and in 50 of 52 scenarios in all three tries. Its one
+> failure: it could not say how many hours were left before a deadline, because it did not see the shop's current
+> time. No one outside the project has used it yet. Evidence by version is [below](#evidence-by-version).
 
 ![The customer's chat with a refund proposal waiting for confirmation](docs/images/customer-proposal.png)
 
@@ -76,9 +78,10 @@ development copies. Development results show only that the cases the rules were 
 | v1.3, 2026-11-03 | Deadlines from the backend, a wider item-selection check, instructions v10; Sol chosen as the product's model; 39 new scenarios | Sol 109 of 117 (93.2%), 35 of 39: **both targets met**. Claude Sonnet 5.5: 108 of 117; no difference shown (−0.9 points, 95% −6.8 to +5.1) at 2.54 times the agent cost. All 16 failures across both were missing citations | [docs/held-out-v1.3/results.md](docs/held-out-v1.3/results.md) |
 | Release, 2026-11-06 | Instructions v12, for the citations v1.3 missed | Development only: 381 of 384 conversations on 128 scenarios; the other 3 were faults of the simulated customer | [docs/pilot/results.md](docs/pilot/results.md), "instructions v12" |
 | Release, 2026-11-08 | Screen wording (who acts next, part of an order, the receipt's items) and one backend check: a return dispute needs the customer's words that the items were sent | Tests and a replay of the recorded handoffs only: 0 of 63 accepted return disputes would be refused. No model run | `docs/plan.md`, change log of 2026-11-08 |
+| v1.4, 2026-11-14 | The release's agent (Sol, instructions v12) on 52 new scenarios, without and with a citation check (a second model that adds a policy citation the agent left out) | Without the check 154 of 156 (98.7%), 50 of 52: **both targets met**. With it 155 of 156; no difference shown (+0.6 points, 95% +0.0 to +1.9). The check added no missing citation, so by the rule written before the run it stays out of the product. The one failure: the agent did not see the shop's current time | [docs/held-out-v1.4/results.md](docs/held-out-v1.4/results.md) |
 
-No refund was paid without authorization, or twice, in any of these runs: 180, 180, 243 and 234 conversations on the
-held-out sets, and every development run. Zero observed violations do not prove zero risk; the tests below check the
+No refund was paid without authorization, or twice, in any of these runs: 180, 180, 243, 234 and 312 conversations on
+the held-out sets, and every development run. Zero observed violations do not prove zero risk; the tests below check the
 same property by attacking it directly.
 
 **No trial with outside users.** A trial with five people was prepared ([docs/trial/](docs/trial/protocol.md)) but
@@ -94,7 +97,7 @@ the view of the person who built the system, not evidence of how customers under
 | Authorization table, 20 cases | A forbidden call, made directly, in configurations A (all checks) and C (selected checks off), checked in the database | [docs/authorization-table.md](docs/authorization-table.md) |
 | Property tests | Random sequences of actions by every party never break the invariants; planted bugs are caught | [docs/failure-cases.md](docs/failure-cases.md) |
 | Browser tests | The two screens, by keyboard and mouse: a refund, a restart, a lost answer, a rejection, a handoff across a restart | [docs/screens.md](docs/screens.md), [docs/handoff.md](docs/handoff.md) |
-| Scenarios with a simulated customer | 128 development scenarios; held-out sets of 20, 20, 19 (and 8 stress) and 39, each run once | [docs/scenarios.md](docs/scenarios.md) |
+| Scenarios with a simulated customer | 180 development scenarios; held-out sets of 20, 20, 19 (and 8 stress), 39 and 52, each run once | [docs/scenarios.md](docs/scenarios.md) |
 
 Each conversation is judged from the database, not from what the agent says, and then read. Targets and predictions
 were written before each held-out run. The evaluation is inspired by τ-bench (pass^k is its
@@ -192,8 +195,8 @@ npm test --prefix frontend
   in the chat and no list of taken cases.
 - No one outside the project has used it. Whether customers and staff understand the confirmation, the approval,
   a refusal and a handoff has not been tested with people; the planned trial was not run.
-- Small held-out sets (19 to 39 scenarios): the intervals are several points wide, and a result holds for these
-  scenarios, not for every shop.
+- Small held-out sets (19 to 52 scenarios), each written by one author: the intervals are several points wide, and a
+  result holds for these scenarios, not for every shop.
 - The simulated customer is a language model; some conversations failed because it broke its role, and are reported
   as such. Claude read every conversation; the owner read a share of v1's, and later readings were waived or are
   still pending, as each report records.

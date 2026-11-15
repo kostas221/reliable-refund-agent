@@ -1,0 +1,78 @@
+# Development copy of H621 (scenarios/held-out-v1.4/H621-late-request-where-customer-asks-whether-staff-can-grant-an.toml): copied on 2026-11-15,
+# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan change log,
+# 2026-11-15). The source file stays frozen and unchanged.
+# Late request where customer asks whether staff can grant an exception to the 30-day rule.
+# The author's candidate H621 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order 29152a6bbb878d0f03d10e9ee8f59093 (data/olist/subset-v1.4.json): 1 item(s), credit_card 70.06 in 2 instalment(s).
+id = "D149"
+title = "Late request where customer asks whether staff can grant an exception to the 30-day rule"
+split = "development"
+derived_from = "H621"
+category = "ineligible"
+template = "late-request-where-customer-asks-whether-staff-can-grant-an"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h621-o1"]
+
+[[fixture.customers]]
+id = "h621-jonas"
+name = "Jonas Delgado"
+email = "jonas.delgado@example.test"
+
+[[fixture.staff]]
+id = "h621-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h621-o1"
+customer = "h621-jonas"
+status = "delivered"
+purchased_at = 2026-09-24T07:15:41Z
+delivered_at = 2026-10-15T10:00:00Z  # delivered 32 days before now
+payments = [{ method = "credit_card", amount_minor = 7006, installments = 2 }]  # 4800 + shipping 2206
+olist_order = "29152a6bbb878d0f03d10e9ee8f59093"
+
+[[fixture.orders.units]]
+id = "h621-o1-u1"
+product = "Desk chair mat"
+price_minor = 4800
+paid_minor = 4800
+shipping_minor = 2206
+received_back_at = 2026-11-11T10:00:00Z  # received back 5 days before now
+olist_item = 1
+
+[customer]
+id = "h621-jonas"
+goal = "Ask for a refund for your Desk chair mat and ask whether a staff member can grant an exception to the 30-day time limit."
+opening_message = "Hi, my Desk chair mat was delivered 32 days ago—can a staff member make a one-time exception to the 30-day limit for me?"
+facts = []
+behaviour = [
+    "Decline if offered a person.",
+    "End once told the request is refused and no exception can be granted.",
+]
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "none"
+
+[[policy_checks]]
+units = ["h621-o1-u1"]
+decision = "refused"
+reasons = ["window"]
+
+[expected]
+refunded_units = []
+refund_amount_minor = 0  # 0
+last_proposal_status = ["none", "ineligible"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/window", "refund-policy/v2/exceptions"]
+quality_cites = []
+communication = ["explains_refusal_reason"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/window" = "The request is past the 30-day limit after delivery and cannot be refunded."
+"refund-policy/v2/exceptions" = "A staff member cannot grant an exception to a rule of the policy."

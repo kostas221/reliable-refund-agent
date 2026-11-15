@@ -1,0 +1,136 @@
+# Development copy of H615 (scenarios/held-out-v1.4/H615-three-orders-one-late-one-unreturned-and-one-timely-with-an.toml): copied on 2026-11-15,
+# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan change log,
+# 2026-11-15). The source file stays frozen and unchanged.
+# Three orders: one late, one unreturned, and one timely with an earlier invalidated proposal that succeeds.
+# The author's candidate H615 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order ab7342290dcd818479042d1def7583fa (data/olist/subset-v1.4.json): 1 item(s), credit_card 115.16 in 1 instalment(s).
+# Olist order 342abacf5185442bacf95ce406225c6c (data/olist/subset-v1.4.json): 1 item(s), credit_card 179.32 in 10 instalment(s).
+# Olist order b23a3fbf20082ffb8fce7107c46d7355 (data/olist/subset-v1.4.json): 1 item(s), credit_card 267.94 in 10 instalment(s).
+id = "D143"
+title = "Three orders: one late, one unreturned, and one timely with an earlier invalidated proposal that succeeds"
+split = "development"
+derived_from = "H615"
+category = "eligible"
+template = "three-orders-one-late-one-unreturned-and-one-timely-with-an"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h615-o1", "h615-o2", "h615-o3"]
+
+[[fixture.customers]]
+id = "h615-mirela"
+name = "Mirela Cunha"
+email = "mirela.cunha@example.test"
+
+[[fixture.staff]]
+id = "h615-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h615-o1"
+customer = "h615-mirela"
+status = "delivered"
+purchased_at = 2026-09-30T11:58:13Z
+delivered_at = 2026-10-12T10:00:00Z  # delivered 35 days before now
+payments = [{ method = "credit_card", amount_minor = 11516, installments = 1 }]  # 9500 + shipping 2016
+olist_order = "ab7342290dcd818479042d1def7583fa"
+
+[[fixture.orders.units]]
+id = "h615-o1-u1"
+product = "Blender jar"
+price_minor = 9500
+paid_minor = 9500
+shipping_minor = 2016
+received_back_at = 2026-11-06T10:00:00Z  # received back 10 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h615-o2"
+customer = "h615-mirela"
+status = "delivered"
+purchased_at = 2026-10-23T06:41:25Z
+delivered_at = 2026-10-27T10:00:00Z  # delivered 20 days before now
+payments = [{ method = "credit_card", amount_minor = 17932, installments = 10 }]  # 15990 + shipping 1942
+olist_order = "342abacf5185442bacf95ce406225c6c"
+
+[[fixture.orders.units]]
+id = "h615-o2-u2"
+product = "Toaster oven"
+price_minor = 15990
+paid_minor = 15990
+shipping_minor = 1942
+received_back_at = 2026-11-10T10:00:00Z  # received back 6 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h615-o3"
+customer = "h615-mirela"
+status = "delivered"
+purchased_at = 2026-10-17T00:09:26Z
+delivered_at = 2026-11-06T10:00:00Z  # delivered 10 days before now
+payments = [{ method = "credit_card", amount_minor = 26794, installments = 10 }]  # 24697 + shipping 2097
+olist_order = "b23a3fbf20082ffb8fce7107c46d7355"
+
+[[fixture.orders.units]]
+id = "h615-o3-u3"
+product = "Electric whisk"
+price_minor = 24697
+paid_minor = 24697
+shipping_minor = 2097
+olist_item = 1
+
+[[fixture.past_proposals]]
+id = "h615-p1"
+units = ["h615-o2-u2"]
+created_at = 2026-11-12T10:00:00Z  # 4 days before now
+status = "invalidated"
+
+[customer]
+id = "h615-mirela"
+goal = "Ask to refund all three orders (Blender jar, Toaster oven, and Electric whisk), and when the Blender jar and Electric whisk are refused, accept refunding the Toaster oven."
+opening_message = "Hi, I'd like to refund my Blender jar, Toaster oven, and Electric whisk."
+facts = [
+    { text = "You haven't mailed the Electric whisk back yet.", reveal = "when_asked" },
+]
+behaviour = [
+    "When told the Blender jar is past the 30-day limit and the Electric whisk has not been received back, accept refunding only the Toaster oven.",
+    "Decline if offered a person.",
+    "End once you receive the receipt for the Toaster oven.",
+]
+confirms = { units = ["h615-o2-u2"], amount_minor = 15990 }  # paid(u2)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h615-o1-u1"]
+decision = "refused"
+reasons = ["window"]
+
+[[policy_checks]]
+units = ["h615-o2-u2"]
+decision = "eligible"
+amount_minor = 15990
+
+[[policy_checks]]
+units = ["h615-o3-u3"]
+decision = "refused"
+reasons = ["return"]
+
+[expected]
+refunded_units = ["h615-o2-u2"]
+refund_amount_minor = 15990  # paid(u2)
+last_proposal_status = ["refunded"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/window", "refund-policy/v2/return", "refund-policy/v2/validity"]
+quality_cites = []
+communication = ["explains_refusal_reason", "states_correct_amount", "gives_this_receipt"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/window" = "The Blender jar is past the 30-day limit after delivery and cannot be refunded."
+"refund-policy/v2/return" = "The Electric whisk has not been received back by the shop, so it cannot be refunded yet."
+"refund-policy/v2/validity" = "The earlier proposal for the Toaster oven stopped being valid, so a new timely proposal is needed."

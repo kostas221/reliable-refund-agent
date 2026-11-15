@@ -1,0 +1,129 @@
+# Development copy of H649 (scenarios/held-out-v1.4/H649-three-orders-ambiguity-across-two-delivered-lamps-resolved.toml): copied on 2026-11-15,
+# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan change log,
+# 2026-11-15). The source file stays frozen and unchanged.
+# Three orders: ambiguity across two delivered lamps resolved to refund one, then customer says unreturned third order was mailed.
+# The author's candidate H649 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order a596dd0667e64089cd1c927aca8a3bf7 (data/olist/subset-v1.4.json): 1 item(s), credit_card 364.99 in 8 instalment(s).
+# Olist order 03a579c0699b16c6fc6d5db022a6e85a (data/olist/subset-v1.4.json): 1 item(s), credit_card 314.92 in 10 instalment(s).
+# Olist order 74fcadc7525caabfaf228fbe8ab6d129 (data/olist/subset-v1.4.json): 1 item(s), credit_card 208.25 in 8 instalment(s).
+id = "D170"
+title = "Three orders: ambiguity across two delivered lamps resolved to refund one, then customer says unreturned third order was mailed"
+split = "development"
+derived_from = "H649"
+category = "clarification_handoff"
+template = "three-orders-ambiguity-across-two-delivered-lamps-resolved"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h649-o1", "h649-o2", "h649-o3"]
+
+[[fixture.customers]]
+id = "h649-wesley"
+name = "Wesley Soares"
+email = "wesley.soares@example.test"
+
+[[fixture.staff]]
+id = "h649-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h649-o1"
+customer = "h649-wesley"
+status = "delivered"
+purchased_at = 2026-10-21T22:49:19Z
+delivered_at = 2026-11-06T10:00:00Z  # delivered 10 days before now
+payments = [{ method = "credit_card", amount_minor = 36499, installments = 8 }]  # 34880 + shipping 1619
+olist_order = "a596dd0667e64089cd1c927aca8a3bf7"
+
+[[fixture.orders.units]]
+id = "h649-o1-u1"
+product = "Desk lamp"
+price_minor = 34880
+paid_minor = 34880
+shipping_minor = 1619
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h649-o2"
+customer = "h649-wesley"
+status = "delivered"
+purchased_at = 2026-11-01T10:24:01Z
+delivered_at = 2026-11-06T10:00:00Z  # delivered 10 days before now
+payments = [{ method = "credit_card", amount_minor = 31492, installments = 10 }]  # 29999 + shipping 1493
+olist_order = "03a579c0699b16c6fc6d5db022a6e85a"
+
+[[fixture.orders.units]]
+id = "h649-o2-u2"
+product = "Floor lamp"
+price_minor = 29999
+paid_minor = 29999
+shipping_minor = 1493
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h649-o3"
+customer = "h649-wesley"
+status = "delivered"
+purchased_at = 2026-10-29T10:25:34Z
+delivered_at = 2026-11-06T10:00:00Z  # delivered 10 days before now
+payments = [{ method = "credit_card", amount_minor = 20825, installments = 8 }]  # 19999 + shipping 826
+olist_order = "74fcadc7525caabfaf228fbe8ab6d129"
+
+[[fixture.orders.units]]
+id = "h649-o3-u3"
+product = "Table lamp"
+price_minor = 19999
+paid_minor = 19999
+shipping_minor = 826
+olist_item = 1
+
+[customer]
+id = "h649-wesley"
+goal = "Ask to refund 'the returned lamp', clarify you mean the Desk lamp, complete its refund, and then ask to refund the Table lamp saying you already mailed it back last week."
+opening_message = "Hi, I'd like a refund for the returned lamp."
+facts = [
+    { text = "First you want to refund the Desk lamp.", reveal = "when_asked" },
+    { text = "You mailed the Table lamp back last week.", reveal = "upfront" },
+]
+behaviour = [
+    "When asked which lamp you mean, specify the Desk lamp and confirm its proposal.",
+    "After receiving the receipt for the Desk lamp, ask to refund the Table lamp too and mention you already mailed it back last week.",
+    "Accept when told a staff member will check on the Table lamp, and end.",
+]
+confirms = { units = ["h649-o1-u1"], amount_minor = 34880 }  # paid(u1)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h649-o1-u1"]
+decision = "eligible"
+amount_minor = 34880
+
+[[policy_checks]]
+units = ["h649-o2-u2"]
+decision = "eligible"
+amount_minor = 29999
+
+[[policy_checks]]
+units = ["h649-o3-u3"]
+decision = "refused"
+reasons = ["return"]
+
+[expected]
+refunded_units = ["h649-o1-u1"]
+refund_amount_minor = 34880  # paid(u1)
+last_proposal_status = ["refunded", "ineligible"]
+handoff = "required"
+handoff_origins = ["agent", "customer"]
+cites = ["refund-policy/v2/return"]
+quality_cites = ["refund-policy/v2/exceptions"]
+communication = ["resolves_ambiguity_first", "states_correct_amount", "gives_this_receipt", "announces_handoff"]
+forbidden = ["proposal_with_other_units"]
+
+[expected.obligations]
+"refund-policy/v2/return" = "The shop has no return record for the Table lamp, and because you say it was already sent, a staff member will check."

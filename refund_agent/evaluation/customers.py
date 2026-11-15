@@ -5,7 +5,8 @@ returns the customer's next message, or None when the customer has nothing more 
 
 The simulated customer is a model that sees only simulator_view(): the goal, the facts and how to behave, never the
 fixture, the expectations or the staff decision. From its side of the conversation the agent is the other party, so
-the agent's words reach it as the incoming messages and its own earlier lines as its answers. It ends the
+the agent's words reach it as the incoming messages and its own earlier lines as its answers; a press of a card's
+button, which the runner makes for it, reaches it as a line of the shop page among the incoming ones. It ends the
 conversation by replying [END]; an end in front of the agent's question or offer is asked once more, with a
 reminder to answer it first. Its errors are reported as the simulator's, apart from the agent's (plan section 11).
 """
@@ -31,10 +32,11 @@ REMINDER = (
 
 
 def _asks(transcript: Sequence[tuple[str, str]]) -> bool:
-    """Whether the agent's last answer, past any fact line said after it, has a question mark. An earlier answer's
-    question that later events settled does not count (review of 2026-10-27: D17 asked which shears, then paid)."""
+    """Whether the agent's last answer, past any fact line or button press after it, has a question mark. An earlier
+    answer's question that later events settled does not count (review of 2026-10-27: D17 asked which shears, then
+    paid)."""
     for author, text in reversed(transcript):
-        if author != "fact_line":
+        if author not in ("fact_line", "button"):
             return author == "agent" and "?" in text
     return False
 
@@ -48,7 +50,8 @@ class Customer(Protocol):
 
     def next_line(self, transcript: Sequence[tuple[str, str]]) -> str | None:
         """transcript: (author, text) of everything the customer and the agent said so far, in order; author is
-        "customer", "agent", or "fact_line" for the line said from the records after an agent's answer."""
+        "customer", "agent", "fact_line" for the line said from the records after an agent's answer, or "button" for
+        the customer's own press of a card's button, as the shop page shows it."""
         ...
 
 

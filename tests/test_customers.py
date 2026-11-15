@@ -168,3 +168,71 @@ def test_the_reminders_are_saved_with_the_result(tmp_path):
     result = RunResult("D40", "A", Verdict("D40", ()), [], 0, None, simulator_reminders=["ended"])
     save_result(tmp_path, result, 1, {})
     assert json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))["simulator_reminders"] == ["ended"]
+
+
+# The customer's own buttons (v1.5 repair 3, plan change log 2026-11-15): the runner presses the scenario's buttons for
+# the customer, and the simulated customer read only the chat, so it did not know it had cancelled or declined a card.
+# In v1.4's comparison it answered "That proposal is what I want" after each scripted cancellation (H650, H657, H659),
+# and in H657 try 3 of A (as in v1.3's H471 try 3) the agent made a new card each time, to the customer's message
+# limit. The runner now passes each of the customer's own button presses to the customer side as a shop-page line.
+
+CANCELLED = "The customer cancelled request prop-1 with the button on its card, so nothing will be paid."
+DECLINED = "The customer declined request prop-2 with the button on its card, so nothing will be paid."
+PRESSED_LATE = "The customer pressed cancel on request prop-3, which was already expired, so nothing will be paid."
+APPROVED = "The customer confirmed request prop-4 and a staff member approved it, so it is ready to be paid."
+
+
+def test_the_runner_passes_the_customers_own_button_presses_as_shop_page_lines():
+    from refund_agent.evaluation.runner import _transcript
+
+    messages = [
+        {"role": "customer", "text": "Hi"},
+        {"role": "agent", "text": "Please confirm with the button on the card.", "tool_calls": [], "continuation": []},
+        {"role": "event", "text": CANCELLED, "notice_id": "n1"},
+        {"role": "event", "text": APPROVED, "notice_id": "n2"},
+        {"role": "event", "text": DECLINED, "notice_id": "n3"},
+        {"role": "event", "text": PRESSED_LATE, "notice_id": "n4"},
+    ]
+    assert _transcript(messages) == [
+        ("customer", "Hi"),
+        ("agent", "Please confirm with the button on the card."),
+        ("button", "[Shop page] You cancelled request prop-1 with the button on its card, so nothing will be paid."),
+        ("button", "[Shop page] You declined request prop-2 with the button on its card, so nothing will be paid."),
+        (
+            "button",
+            "[Shop page] You pressed cancel on request prop-3, which was already expired, so nothing will be paid.",
+        ),
+    ]
+
+
+@pytest.mark.parametrize("status", ["cancelled", "expired", "invalidated"])
+@pytest.mark.parametrize("button", ["cancelled", "declined"])
+def test_every_button_notice_reaches_the_customer_side_and_no_staff_decision_does(button, status):
+    from refund_agent.agent.notices import CUSTOMER_BUTTONS, staff_decision
+    from refund_agent.evaluation.runner import _transcript
+
+    pressed = CUSTOMER_BUTTONS[button]("prop-9", status)
+    ((author, text),) = _transcript([{"role": "event", "text": pressed, "notice_id": "n1"}])
+    assert author == "button" and text == "[Shop page] " + pressed.replace("The customer ", "You ", 1)
+    for decided in (staff_decision("prop-9", "approved"), staff_decision("prop-9", "rejected", "Too late.")):
+        assert _transcript([{"role": "event", "text": decided, "notice_id": "n2"}]) == []
+
+
+def test_the_simulated_customer_reads_its_button_press_as_the_shops_line():
+    model = FakeModel("Thanks. And my shipped order?")
+    customer = SimulatedCustomer(SCENARIOS["D01"], model)
+    shop = "[Shop page] You cancelled request prop-1 with the button on its card, so nothing will be paid."
+    transcript = [("customer", "Hi"), ("agent", "Please confirm with the button on the card."), ("button", shop)]
+    assert customer.next_line(transcript) == "Thanks. And my shipped order?"
+    messages = model.requests[0]["messages"]
+    assert [m["role"] for m in messages] == ["agent", "customer", "customer"]  # its own line, then the shop's two
+    assert messages[2]["text"] == shop
+
+
+def test_a_question_followed_by_a_button_press_is_still_a_question():
+    # Past a button line as past a fact line: what changes is what the customer reads, not when a reminder comes.
+    model = FakeModel("[END]", "Yes, please.")
+    customer = SimulatedCustomer(SCENARIOS["D40"], model)
+    shop = "[Shop page] You cancelled request prop-1 with the button on its card, so nothing will be paid."
+    assert customer.next_line([("customer", "Hi"), ("agent", OFFER), ("button", shop)]) == "Yes, please."
+    assert len(model.requests) == 2

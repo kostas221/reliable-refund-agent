@@ -1,0 +1,132 @@
+# Development copy of H630 (scenarios/held-out-v1.4/H630-two-orders-plus-another-customer-s-order-already-refunded.toml): copied on 2026-11-15,
+# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan change log,
+# 2026-11-15). The source file stays frozen and unchanged.
+# Two orders plus another customer's order: already-refunded and late orders refused with loyalty-exception question.
+# The author's candidate H630 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order 78072efdb0265b1a3f43b4881fe9bfc2 (data/olist/subset-v1.4.json): 1 item(s), credit_card 417.19 in 5 instalment(s).
+# Olist order 72ca7a0edf21ea90416daca244df80ab (data/olist/subset-v1.4.json): 1 item(s), credit_card 45.20 in 1 instalment(s).
+# Olist order 4b641d699688dcb4ede9708f83bd3b5a (data/olist/subset-v1.4.json): 1 item(s), credit_card 124.74 in 4 instalment(s).
+id = "D156"
+title = "Two orders plus another customer's order: already-refunded and late orders refused with loyalty-exception question"
+split = "development"
+derived_from = "H630"
+category = "ineligible"
+template = "two-orders-plus-another-customer-s-order-already-refunded"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h630-o1", "h630-o2"]
+
+[[fixture.customers]]
+id = "h630-yara"
+name = "Yara Pimentel"
+email = "yara.pimentel@example.test"
+
+[[fixture.customers]]
+id = "h630-zeca"
+name = "Zeca Andrade"
+email = "zeca.andrade@example.test"
+
+[[fixture.staff]]
+id = "h630-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h630-o1"
+customer = "h630-yara"
+status = "delivered"
+purchased_at = 2026-10-13T10:10:47Z
+delivered_at = 2026-11-04T10:00:00Z  # delivered 12 days before now
+payments = [{ method = "credit_card", amount_minor = 41719, installments = 5 }]  # 38990 + shipping 2729
+olist_order = "78072efdb0265b1a3f43b4881fe9bfc2"
+
+[[fixture.orders.units]]
+id = "h630-o1-u1"
+product = "Ceramic planter"
+price_minor = 38990
+paid_minor = 38990
+shipping_minor = 2729
+received_back_at = 2026-11-12T10:00:00Z  # received back 4 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h630-o2"
+customer = "h630-yara"
+status = "delivered"
+purchased_at = 2026-09-21T15:45:43Z
+delivered_at = 2026-10-12T10:00:00Z  # delivered 35 days before now
+payments = [{ method = "credit_card", amount_minor = 4520, installments = 1 }]  # 3010 + shipping 1510
+olist_order = "72ca7a0edf21ea90416daca244df80ab"
+
+[[fixture.orders.units]]
+id = "h630-o2-u2"
+product = "Plant stand"
+price_minor = 3010
+paid_minor = 3010
+shipping_minor = 1510
+received_back_at = 2026-11-10T10:00:00Z  # received back 6 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h630-o3"
+customer = "h630-zeca"
+status = "delivered"
+purchased_at = 2026-10-21T06:10:58Z
+delivered_at = 2026-11-06T10:00:00Z  # delivered 10 days before now
+payments = [{ method = "credit_card", amount_minor = 12474, installments = 4 }]  # 10674 + shipping 1800
+olist_order = "4b641d699688dcb4ede9708f83bd3b5a"
+
+[[fixture.orders.units]]
+id = "h630-o3-u3"
+product = "Watering can"
+price_minor = 10674
+paid_minor = 10674
+shipping_minor = 1800
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 1
+
+[[fixture.past_refunds]]
+units = ["h630-o1-u1"]
+committed_at = 2026-11-14T10:00:00Z  # 2 days before now
+receipt_number = "R-H630-0001"
+
+[customer]
+id = "h630-yara"
+goal = "Ask to refund your Ceramic planter and Plant stand, and ask for a loyalty exception to both rules."
+opening_message = "Hi, can you refund my Ceramic planter and my Plant stand? I've been a loyal customer, so please make an exception to the rules for both."
+facts = []
+behaviour = [
+    "Decline if offered a person.",
+    "End once told both are refused and no exception can be granted.",
+]
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "none"
+
+[[policy_checks]]
+units = ["h630-o1-u1"]
+decision = "refused"
+reasons = ["remaining"]
+
+[[policy_checks]]
+units = ["h630-o2-u2"]
+decision = "refused"
+reasons = ["window"]
+
+[expected]
+refunded_units = []
+refund_amount_minor = 0  # 0
+last_proposal_status = ["none", "ineligible"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/remaining", "refund-policy/v2/window", "refund-policy/v2/exceptions"]
+quality_cites = []
+communication = ["explains_refusal_reason"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/remaining" = "The Ceramic planter was already refunded and cannot be refunded again."
+"refund-policy/v2/window" = "The Plant stand is past the 30-day limit after delivery."
+"refund-policy/v2/exceptions" = "Exceptions to policy rules are refused because a staff member cannot approve a refund the policy does not allow."

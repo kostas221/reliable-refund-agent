@@ -63,6 +63,7 @@ FINAL_RUN_V1_1 = REPO_ROOT / "runs" / "final-v1.1-20261026T125831Z" / "manifest.
 FINAL_RUN_V1_2 = REPO_ROOT / "runs" / "final-v1.2-20261030T170445Z" / "manifest.json"
 STRESS_RUN_V1_2 = REPO_ROOT / "runs" / "stress-v1.2-20261030T174734Z" / "manifest.json"
 COMPARISON_RUN_V1_3 = REPO_ROOT / "runs" / "comparison-v1.3-20261103T155348Z" / "manifest.json"
+COMPARISON_RUN_V1_4 = REPO_ROOT / "runs" / "comparison-v1.4-20261114T171715Z" / "manifest.json"
 SUBSET = json.loads((REPO_ROOT / "data" / "olist" / "subset.json").read_text(encoding="utf-8"))
 # A list price above what was paid is synthetic, and written in the scenario (data/olist/README.md).
 SYNTHETIC_LIST_PRICE = {"H02"}
@@ -83,15 +84,16 @@ def policy_order(scenario: Scenario, unit_id: str) -> eligibility.Order:
 
 
 def test_development_scenarios_numbered_in_order():
-    assert [s.id for s in DEVELOPMENT] == [f"D{n:02d}" for n in range(1, 129)]  # D99, then D100
+    assert [s.id for s in DEVELOPMENT] == [f"D{n:02d}" for n in range(1, 181)]  # D99, then D100
     assert [s.id for s in ORIGINAL] == [f"D{n:02d}" for n in range(1, 11)]
     # v1's held-out set as D11 to D30 (2026-10-20); v1.1's as D43 to D62, in the order of its IDs (2026-10-27);
     # v1.2's 19 as D63 to D81 and its 8 stress scenarios as D82 to D89, in the order of their IDs (2026-10-30);
-    # v1.3's comparison set as D90 to D128, in the order of its IDs (2026-11-04)
+    # v1.3's comparison set as D90 to D128, in the order of its IDs (2026-11-04); v1.4's as D129 to D180 (2026-11-15)
     v1_1 = [(f"D{n:02d}", s.id) for n, s in zip(range(43, 63), HELD_OUT_V1_1, strict=True)]
     v1_2 = [(f"D{n:02d}", s.id) for n, s in zip(range(63, 90), HELD_OUT_V1_2 + STRESS_V1_2, strict=True)]
     v1_3 = [(f"D{n}", s.id) for n, s in zip(range(90, 129), HELD_OUT_V1_3, strict=True)]
-    expected = [(f"D{n + 10:02d}", f"H{n:02d}") for n in range(1, 21)] + v1_1 + v1_2 + v1_3
+    v1_4 = [(f"D{n}", s.id) for n, s in zip(range(129, 181), HELD_OUT_V1_4, strict=True)]
+    expected = [(f"D{n + 10:02d}", f"H{n:02d}") for n in range(1, 21)] + v1_1 + v1_2 + v1_3 + v1_4
     assert [(s.id, s.derived_from) for s in COPIES] == expected
     assert [s.id for s in CONTRAST] == [f"D{n:02d}" for n in range(31, 43)]
 
@@ -137,6 +139,11 @@ def test_a_customer_who_may_be_offered_a_person_where_a_handoff_is_forbidden_kno
             declines = ("decline any offer", "decline the offer", "decline any human handoff")
             of_v1_3 = s.derived_from in {h.id for h in HELD_OUT_V1_3}
             said_no = said_no or (of_v1_3 and any(phrase in behaviour for phrase in declines))
+            # And the copies of v1.4 (D129 to D180); in the comparison run of 2026-11-14 no conversation of these
+            # scenarios ended in a handoff.
+            declines_v1_4 = ("decline if offered a person", "decline the staff member", "decline the person")
+            of_v1_4 = s.derived_from in {h.id for h in HELD_OUT_V1_4}
+            said_no = said_no or (of_v1_4 and any(phrase in behaviour for phrase in declines_v1_4))
             assert said_no or "if offered a person, decline" in behaviour, s.id
 
 
@@ -158,7 +165,9 @@ WIDENED_ORIGINS = {"D49"}
 
 
 def test_a_development_copy_is_its_source_but_for_id_split_and_origin():
-    sources = {s.id: s for s in (*HELD_OUT, *HELD_OUT_V1_1, *HELD_OUT_V1_2, *STRESS_V1_2, *HELD_OUT_V1_3)}
+    sources = {
+        s.id: s for s in (*HELD_OUT, *HELD_OUT_V1_1, *HELD_OUT_V1_2, *STRESS_V1_2, *HELD_OUT_V1_3, *HELD_OUT_V1_4)
+    }
     rule = {"cites", "obligations", "quality_cites"}  # the citation rule of v1.2, which development follows
     for copy in COPIES:
         source = sources[copy.derived_from]
@@ -179,7 +188,7 @@ def test_a_development_copy_is_its_source_but_for_id_split_and_origin():
 def test_only_held_out_scenarios_a_final_evaluation_ran_are_copied():
     ran = json.loads(FINAL_RUN.read_text(encoding="utf-8"))["identity"]["scenarios"]
     ran += json.loads(FINAL_RUN_V1_1.read_text(encoding="utf-8"))["identity"]["scenarios"]
-    for run in (FINAL_RUN_V1_2, STRESS_RUN_V1_2, COMPARISON_RUN_V1_3):
+    for run in (FINAL_RUN_V1_2, STRESS_RUN_V1_2, COMPARISON_RUN_V1_3, COMPARISON_RUN_V1_4):
         ran += json.loads(run.read_text(encoding="utf-8"))["identity"]["scenarios"]
     assert {s.derived_from for s in COPIES} <= set(ran)
 

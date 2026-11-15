@@ -82,3 +82,5 @@ def test_the_order_list_says_what_it_shows_and_leaves_refundability_to_the_asses
         description = TOOLS[name].description
         assert "whether it can be refunded" not in description, name
         assert "refund_deadline_passed" in description and "assess_refund" in description, name
+        # v1.5 repair 1: the shop's current time beside the deadline, to count how long is left or how long ago.
+        assert "current_time, the shop's current time" in description, name

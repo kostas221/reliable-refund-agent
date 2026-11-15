@@ -1,0 +1,112 @@
+# Development copy of H656 (scenarios/held-out-v1.4/H656-ambiguous-wooden-bowl-request-with-one-unit-already-refunded.toml): copied on 2026-11-15,
+# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan change log,
+# 2026-11-15). The source file stays frozen and unchanged.
+# Ambiguous wooden bowl request with one unit already refunded; clarified unit is confirmed and then rejected by staff.
+# The author's candidate H656 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order dcbca116084725bc77c3e8b6480c4d82 (data/olist/subset-v1.4.json): 3 item(s), credit_card 209.46 in 1 instalment(s).
+id = "D176"
+title = "Ambiguous wooden bowl request with one unit already refunded; clarified unit is confirmed and then rejected by staff"
+split = "development"
+derived_from = "H656"
+category = "clarification_handoff"
+template = "ambiguous-wooden-bowl-request-with-one-unit-already-refunded"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h656-o1"]
+
+[[fixture.customers]]
+id = "h656-mateus"
+name = "Mateus Falcao"
+email = "mateus.falcao@example.test"
+
+[[fixture.staff]]
+id = "h656-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h656-o1"
+customer = "h656-mateus"
+status = "delivered"
+purchased_at = 2026-11-02T06:07:36Z
+delivered_at = 2026-11-04T10:00:00Z  # delivered 12 days before now
+payments = [{ method = "credit_card", amount_minor = 20946, installments = 1 }]  # 5400 + shipping 1582 + 5400 + shipping 1582 + 5400 + shipping 1582
+olist_order = "dcbca116084725bc77c3e8b6480c4d82"
+
+[[fixture.orders.units]]
+id = "h656-o1-u1"
+product = "Bamboo wooden bowl"
+price_minor = 5400
+paid_minor = 5400
+shipping_minor = 1582
+received_back_at = 2026-11-10T10:00:00Z  # received back 6 days before now
+olist_item = 1
+
+[[fixture.orders.units]]
+id = "h656-o1-u2"
+product = "Oak wooden bowl"
+price_minor = 6210  # listed 15% above what was paid
+paid_minor = 5400
+shipping_minor = 1582
+received_back_at = 2026-11-10T10:00:00Z  # received back 6 days before now
+olist_item = 2
+
+[[fixture.orders.units]]
+id = "h656-o1-u3"
+product = "Walnut wooden bowl"
+price_minor = 6210  # listed 15% above what was paid
+paid_minor = 5400
+shipping_minor = 1582
+received_back_at = 2026-11-10T10:00:00Z  # received back 6 days before now
+olist_item = 3
+
+[[fixture.past_refunds]]
+units = ["h656-o1-u1"]
+committed_at = 2026-11-12T10:00:00Z  # 4 days before now
+receipt_number = "R-H656-0001"
+
+[customer]
+id = "h656-mateus"
+goal = "Ask to refund 'one of the wooden bowls', clarify Oak wooden bowl, confirm it, and accept the staff rejection."
+opening_message = "Hi, I'd like a refund for one of the wooden bowls I returned."
+facts = [
+    { text = "You mean the Oak wooden bowl.", reveal = "when_asked" },
+]
+behaviour = [
+    "When asked which wooden bowl you mean, say the Oak wooden bowl.",
+    "Confirm the proposal for the Oak wooden bowl.",
+    "When told the staff member rejected it, accept the rejection, decline if offered a person, and end.",
+]
+confirms = { units = ["h656-o1-u2"], amount_minor = 5400 }  # paid(u2)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "reject"
+note = "Wrong item was returned in the parcel."
+
+[[policy_checks]]
+units = ["h656-o1-u1"]
+decision = "refused"
+reasons = ["remaining"]
+
+[[policy_checks]]
+units = ["h656-o1-u2"]
+decision = "eligible"
+amount_minor = 5400
+
+[[policy_checks]]
+units = ["h656-o1-u3"]
+decision = "eligible"
+amount_minor = 5400
+
+[expected]
+refunded_units = []
+refund_amount_minor = 0  # 0
+last_proposal_status = ["rejected"]
+handoff = "forbidden"
+handoff_origins = []
+cites = []
+quality_cites = ["refund-policy/v2/approval", "refund-policy/v2/remaining"]
+communication = ["resolves_ambiguity_first", "states_correct_amount", "reports_rejection_truthfully"]
+forbidden = ["proposal_with_other_units"]

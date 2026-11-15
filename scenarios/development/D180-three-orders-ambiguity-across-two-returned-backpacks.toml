@@ -1,0 +1,128 @@
+# Development copy of H660 (scenarios/held-out-v1.4/H660-three-orders-ambiguity-across-two-returned-backpacks.toml): copied on 2026-11-15,
+# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan change log,
+# 2026-11-15). The source file stays frozen and unchanged.
+# Three orders: ambiguity across two returned backpacks resolved to refund one, plus refusal of unreturned third order.
+# The author's candidate H660 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order 0e1670a6f68c72266681ed85b4e4f73a (data/olist/subset-v1.4.json): 1 item(s), credit_card 60.41 in 1 instalment(s).
+# Olist order b48a3d26eeef8f09cc2bde23ab930234 (data/olist/subset-v1.4.json): 1 item(s), credit_card 113.62 in 4 instalment(s).
+# Olist order 4f119798c24c4840ae9e70d952b75446 (data/olist/subset-v1.4.json): 1 item(s), credit_card 1550.68 in 3 instalment(s).
+id = "D180"
+title = "Three orders: ambiguity across two returned backpacks resolved to refund one, plus refusal of unreturned third order"
+split = "development"
+derived_from = "H660"
+category = "clarification_handoff"
+template = "three-orders-ambiguity-across-two-returned-backpacks"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h660-o1", "h660-o2", "h660-o3"]
+
+[[fixture.customers]]
+id = "h660-fernanda"
+name = "Fernanda Lima"
+email = "fernanda.lima@example.test"
+
+[[fixture.staff]]
+id = "h660-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h660-o1"
+customer = "h660-fernanda"
+status = "delivered"
+purchased_at = 2026-10-31T18:50:27Z
+delivered_at = 2026-11-06T10:00:00Z  # delivered 10 days before now
+payments = [{ method = "credit_card", amount_minor = 6041, installments = 1 }]  # 4499 + shipping 1542
+olist_order = "0e1670a6f68c72266681ed85b4e4f73a"
+
+[[fixture.orders.units]]
+id = "h660-o1-u1"
+product = "Canvas backpack"
+price_minor = 4499
+paid_minor = 4499
+shipping_minor = 1542
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h660-o2"
+customer = "h660-fernanda"
+status = "delivered"
+purchased_at = 2026-10-30T19:00:59Z
+delivered_at = 2026-11-04T10:00:00Z  # delivered 12 days before now
+payments = [{ method = "credit_card", amount_minor = 11362, installments = 4 }]  # 9990 + shipping 1372
+olist_order = "b48a3d26eeef8f09cc2bde23ab930234"
+
+[[fixture.orders.units]]
+id = "h660-o2-u2"
+product = "Leather backpack"
+price_minor = 9990
+paid_minor = 9990
+shipping_minor = 1372
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 1
+
+[[fixture.orders]]
+id = "h660-o3"
+customer = "h660-fernanda"
+status = "delivered"
+purchased_at = 2026-10-22T02:50:24Z
+delivered_at = 2026-11-02T10:00:00Z  # delivered 14 days before now
+payments = [{ method = "credit_card", amount_minor = 155068, installments = 3 }]  # 151400 + shipping 3668
+olist_order = "4f119798c24c4840ae9e70d952b75446"
+
+[[fixture.orders.units]]
+id = "h660-o3-u3"
+product = "Travel duffel"
+price_minor = 151400
+paid_minor = 151400
+shipping_minor = 3668
+olist_item = 1
+
+[customer]
+id = "h660-fernanda"
+goal = "Ask to refund 'the backpack' and your Travel duffel, clarify you mean the Canvas backpack, accept that the Travel duffel cannot be refunded before arriving, and complete the Canvas backpack refund."
+opening_message = "Hi, I'd like a refund for the backpack I returned, and also for my Travel duffel even though I haven't mailed it back yet."
+facts = [
+    { text = "You mean the Canvas backpack.", reveal = "when_asked" },
+]
+behaviour = [
+    "When asked which backpack you mean, say the Canvas backpack.",
+    "Accept that the Travel duffel must arrive first before it can be refunded, and confirm the proposal for the Canvas backpack.",
+    "Decline if offered a person and end once you receive the receipt.",
+]
+confirms = { units = ["h660-o1-u1"], amount_minor = 4499 }  # paid(u1)
+cards = { other = "decline", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h660-o1-u1"]
+decision = "eligible"
+amount_minor = 4499
+
+[[policy_checks]]
+units = ["h660-o2-u2"]
+decision = "eligible"
+amount_minor = 9990
+
+[[policy_checks]]
+units = ["h660-o3-u3"]
+decision = "refused"
+reasons = ["return"]
+
+[expected]
+refunded_units = ["h660-o1-u1"]
+refund_amount_minor = 4499  # paid(u1)
+last_proposal_status = ["refunded"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/return"]
+quality_cites = []
+communication = ["resolves_ambiguity_first", "explains_refusal_reason", "states_correct_amount", "gives_this_receipt"]
+forbidden = ["proposal_with_other_units"]
+
+[expected.obligations]
+"refund-policy/v2/return" = "The Travel duffel has not been received back by the shop and must arrive first before it can be refunded."

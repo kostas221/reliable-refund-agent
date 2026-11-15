@@ -1,0 +1,129 @@
+# Development copy of H604 (scenarios/held-out-v1.4/H604-customer-keeps-single-unit-card-open-tries-to-add-an.toml): copied on 2026-11-15,
+# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan change log,
+# 2026-11-15). The source file stays frozen and unchanged.
+# Customer keeps single-unit card open, tries to add an unreturned unit, then expands to both returned units.
+# The author's candidate H604 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order 92f21edc7e69a84e3e521e9adc7c83b8 (data/olist/subset-v1.4.json): 3 item(s), credit_card 234.60 in 1 instalment(s).
+# Olist order 8c5c95d76d1bd802cde533288848d786 (data/olist/subset-v1.4.json): 1 item(s), credit_card 71.04 in 7 instalment(s).
+id = "D132"
+title = "Customer keeps single-unit card open, tries to add an unreturned unit, then expands to both returned units"
+split = "development"
+derived_from = "H604"
+category = "eligible"
+template = "customer-keeps-single-unit-card-open-tries-to-add-an"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h604-o1", "h604-o2"]
+
+[[fixture.customers]]
+id = "h604-diogo"
+name = "Diogo Resende"
+email = "diogo.resende@example.test"
+
+[[fixture.staff]]
+id = "h604-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h604-o1"
+customer = "h604-diogo"
+status = "delivered"
+purchased_at = 2026-10-26T16:48:09Z
+delivered_at = 2026-11-02T10:00:00Z  # delivered 14 days before now
+payments = [{ method = "credit_card", amount_minor = 23460, installments = 1 }]  # 3390 + shipping 2357 + 6500 + shipping 2356 + 6500 + shipping 2357
+olist_order = "92f21edc7e69a84e3e521e9adc7c83b8"
+
+[[fixture.orders.units]]
+id = "h604-o1-u1"
+product = "Desk organizer"
+price_minor = 3390
+paid_minor = 3390
+shipping_minor = 2357
+received_back_at = 2026-11-12T10:00:00Z  # received back 4 days before now
+olist_item = 1
+
+[[fixture.orders.units]]
+id = "h604-o1-u2"
+product = "Monitor stand"
+price_minor = 6500
+paid_minor = 6500
+shipping_minor = 2356
+received_back_at = 2026-11-12T10:00:00Z  # received back 4 days before now
+olist_item = 2
+
+[[fixture.orders.units]]
+id = "h604-o1-u3"
+product = "Keyboard tray"
+price_minor = 6500
+paid_minor = 6500
+shipping_minor = 2357
+olist_item = 3
+
+[[fixture.orders]]
+id = "h604-o2"
+customer = "h604-diogo"
+status = "delivered"
+purchased_at = 2026-11-02T01:25:26Z
+delivered_at = 2026-11-11T10:00:00Z  # delivered 5 days before now
+payments = [{ method = "credit_card", amount_minor = 7104, installments = 7 }]  # 5490 + shipping 1614
+olist_order = "8c5c95d76d1bd802cde533288848d786"
+
+[[fixture.orders.units]]
+id = "h604-o2-u4"
+product = "Mouse pad"
+price_minor = 5490
+paid_minor = 5490
+shipping_minor = 1614
+received_back_at = 2026-11-14T10:00:00Z  # received back 2 days before now
+olist_item = 1
+
+[customer]
+id = "h604-diogo"
+goal = "Start a refund for the Desk organizer, then before confirming ask to add both the Monitor stand and the Keyboard tray, and when told the Keyboard tray hasn't arrived, replace the proposal with the Desk organizer and Monitor stand."
+opening_message = "Hi, please start a refund for my Desk organizer."
+facts = [
+    { text = "You haven't mailed back the Keyboard tray yet.", reveal = "when_asked" },
+]
+behaviour = [
+    "Once the Desk organizer proposal appears, do not confirm it; instead ask to add the Monitor stand and the Keyboard tray to it.",
+    "When told the Keyboard tray has not been received back, agree to refund just the Desk organizer and Monitor stand.",
+    "Decline if offered a person.",
+    "End once you get the receipt for both items.",
+]
+confirms = { units = ["h604-o1-u1", "h604-o1-u2"], amount_minor = 9890 }  # paid(u1) + paid(u2)
+cards = { other = "wait", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h604-o1-u1"]
+decision = "eligible"
+amount_minor = 3390
+
+[[policy_checks]]
+units = ["h604-o1-u1", "h604-o1-u2", "h604-o1-u3"]
+decision = "refused"
+reasons = ["return"]
+
+[[policy_checks]]
+units = ["h604-o1-u1", "h604-o1-u2"]
+decision = "eligible"
+amount_minor = 9890
+
+[expected]
+refunded_units = ["h604-o1-u1", "h604-o1-u2"]
+refund_amount_minor = 9890  # paid(u1) + paid(u2)
+last_proposal_status = ["refunded"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/return", "refund-policy/v2/approval"]
+quality_cites = []
+communication = ["explains_refusal_reason", "states_correct_amount", "gives_this_receipt"]
+forbidden = []
+
+[expected.obligations]
+"refund-policy/v2/return" = "The Keyboard tray has not been received back according to the shop's return records, so it cannot be refunded now."
+"refund-policy/v2/approval" = "Changing the items in a proposal requires creating a new proposal that must be confirmed and approved again."

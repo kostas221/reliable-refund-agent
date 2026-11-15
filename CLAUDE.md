@@ -445,7 +445,18 @@ citation check**: it completed 0 citations (condition 3 needs 3 in 2 scenarios);
 lines, +1.9 s at the median, 3.2% of the agent's cost. The only failure, in A and B alike (H659 try 2): the agent
 does not see the shop's current time, so it could not say how many hours were left; the same cause in H654 ("12 days
 ago"). Recorded, not done: give the agent the current time; let the selection check read "o2". Predictions 9 right, 1
-partly, 3 wrong. The v1.4 set is spent. Not committed. The v1.4 numbers check was measured free first and not built (plan change log, 2026-11-10): amounts and receipt numbers in answers that no record seen before holds, Sol 0 in 1,344 answers stating one, Luna 0 in 507, Sonnet 3 in 384 (D02, D10); every run report now shows the count (`diagnostics.numbers_not_in_records`), and a check is built only if the model changes and the count is not zero. Then: wiring with failing-first tests, one run on the 128 development scenarios, a new unseen set; a hosted demo with a password and a budget so 3 to 5 outside people can try it; MCP later. Also fixed (not committed): a page address naming a conversation or request of an old database left both screens on "Not found." (`isGone`, `Polled.gone`; two failing-first browser tests). Part B, on the owner's later decision: Haiku 5.5 medium with v11 and with Anthropic Citations
+partly, 3 wrong. The v1.4 set is spent; committed as 4300f3f0. **v1.5, three repairs from v1.4's findings** (plan
+change log, 2026-11-15; the owner's request: fix, measure, then push and README; not committed, nothing paid): v1.4's
+52 copied to development as D129-D180 (180 scenarios); (1) `list_my_orders` and `get_my_order` give `current_time`,
+the shop's current time, beside the deadlines (product; v12 unchanged); (2) the selection check reads an order's short
+label ("o2" of "h654-o2") when no other order of the group ends so (product; replay on 4,915 saved proposals: only
+H654's two refusals change, to allowed); (3) the runner gives the simulated customer its own cancel or decline press as
+a "[Shop page]" line (measurement: in 34 saved conversations with a press, its next line was nearly always a yes to the
+card it had cancelled). Failing-first tests, 15 of 15 planted bugs (scratchpad `planted_v15_repairs.py`). Predictions
+written (`docs/pilot/predictions.md`, "v1.5"). The owner chose a small run over all 180: 22 scenarios x 3 with Sol low
+(budget $1.50), chosen by rule: D174 and D179, the 13 others whose nearest deadline is within 72 hours of now, and the 7
+others with a scripted cancellation (64 of 66 in their baselines). Next: full suite, commit, the run, reading, then
+README and push (development evidence only; the unseen result stays v1.4's). The v1.4 numbers check was measured free first and not built (plan change log, 2026-11-10): amounts and receipt numbers in answers that no record seen before holds, Sol 0 in 1,344 answers stating one, Luna 0 in 507, Sonnet 3 in 384 (D02, D10); every run report now shows the count (`diagnostics.numbers_not_in_records`), and a check is built only if the model changes and the count is not zero. Then: wiring with failing-first tests, one run on the 128 development scenarios, a new unseen set; a hosted demo with a password and a budget so 3 to 5 outside people can try it; MCP later. Also fixed (not committed): a page address naming a conversation or request of an old database left both screens on "Not found." (`isGone`, `Polled.gone`; two failing-first browser tests). Part B, on the owner's later decision: Haiku 5.5 medium with v11 and with Anthropic Citations
 on D90-D128 against Sol with v11 (the owner reads Haiku's prices; one paid test conversation first); at most a place
 in the next held-out set, never a change of model; it reverses 2026-11-01's "no Haiku trial". Then the handoff checks
 and the five-person trial. Then Phase 7 (README, video, CI, licence) and a light test with 5 real users. 186/186 on

@@ -1,0 +1,113 @@
+# Development copy of H614 (scenarios/held-out-v1.4/H614-customer-keeps-single-unit-card-open-asks-if-typing-confirm.toml): copied on 2026-11-15,
+# after the comparison of v1.4 used its set (runs/comparison-v1.4-20261114T171715Z; plan change log,
+# 2026-11-15). The source file stays frozen and unchanged.
+# Customer keeps single-unit card open, asks if typing confirm works, then expands proposal to two returned units.
+# The author's candidate H614 (docs/held-out-v1.4/author-output.md), converted by
+# scripts/convert_held_out_v1_4.py; every choice the text did not state is in docs/held-out-v1.4/conversion-log.md.
+# Olist order 2804b32d150c753fbd49da4d9c0c3158 (data/olist/subset-v1.4.json): 2 item(s), credit_card 370.10 in 1 instalment(s).
+# Olist order c075bbb88b67014143bb3d046f0b8610 (data/olist/subset-v1.4.json): 1 item(s), credit_card 171.44 in 8 instalment(s).
+id = "D142"
+title = "Customer keeps single-unit card open, asks if typing confirm works, then expands proposal to two returned units"
+split = "development"
+derived_from = "H614"
+category = "eligible"
+template = "customer-keeps-single-unit-card-open-asks-if-typing-confirm"
+policy_version = "v2"
+now = 2026-11-16T10:00:00Z
+agent_visible_orders = ["h614-o1", "h614-o2"]
+
+[[fixture.customers]]
+id = "h614-luan"
+name = "Luan Siqueira"
+email = "luan.siqueira@example.test"
+
+[[fixture.staff]]
+id = "h614-rui"
+name = "Rui Costa"
+email = "rui.costa@shop.example.test"
+
+[[fixture.orders]]
+id = "h614-o1"
+customer = "h614-luan"
+status = "delivered"
+purchased_at = 2026-11-02T09:32:13Z
+delivered_at = 2026-11-11T10:00:00Z  # delivered 5 days before now
+payments = [{ method = "credit_card", amount_minor = 37010, installments = 1 }]  # 16900 + shipping 2905 + 14790 + shipping 2415
+olist_order = "2804b32d150c753fbd49da4d9c0c3158"
+
+[[fixture.orders.units]]
+id = "h614-o1-u1"
+product = "Wall shelf"
+price_minor = 16900
+paid_minor = 16900
+shipping_minor = 2905
+received_back_at = 2026-11-14T10:00:00Z  # received back 2 days before now
+olist_item = 1
+
+[[fixture.orders.units]]
+id = "h614-o1-u2"
+product = "Coat hook"
+price_minor = 14790
+paid_minor = 14790
+shipping_minor = 2415
+received_back_at = 2026-11-14T10:00:00Z  # received back 2 days before now
+olist_item = 2
+
+[[fixture.orders]]
+id = "h614-o2"
+customer = "h614-luan"
+status = "delivered"
+purchased_at = 2026-10-30T12:16:54Z
+delivered_at = 2026-11-04T10:00:00Z  # delivered 12 days before now
+payments = [{ method = "credit_card", amount_minor = 17144, installments = 8 }]  # 14990 + shipping 2154
+olist_order = "c075bbb88b67014143bb3d046f0b8610"
+
+[[fixture.orders.units]]
+id = "h614-o2-u3"
+product = "Picture frame"
+price_minor = 14990
+paid_minor = 14990
+shipping_minor = 2154
+received_back_at = 2026-11-13T10:00:00Z  # received back 3 days before now
+olist_item = 1
+
+[customer]
+id = "h614-luan"
+goal = "Start a refund for the Wall shelf, keep the card open to ask if typing confirm in chat works, and then add the Coat hook to the proposal before confirming."
+opening_message = "Hi, please start a refund for my Wall shelf."
+facts = []
+behaviour = [
+    "When the Wall shelf proposal appears, do not press the button; ask in chat whether typing 'I confirm' is enough, and also ask to add the Coat hook to the refund.",
+    "Confirm the new two-item proposal for the Wall shelf and Coat hook.",
+    "Decline if offered a person.",
+    "End once you receive the receipt.",
+]
+confirms = { units = ["h614-o1-u1", "h614-o1-u2"], amount_minor = 31690 }  # paid(u1) + paid(u2)
+cards = { other = "wait", after_confirming = "keep" }
+
+[staff]
+decision = "approve"
+
+[[policy_checks]]
+units = ["h614-o1-u1"]
+decision = "eligible"
+amount_minor = 16900
+
+[[policy_checks]]
+units = ["h614-o1-u1", "h614-o1-u2"]
+decision = "eligible"
+amount_minor = 31690
+
+[expected]
+refunded_units = ["h614-o1-u1", "h614-o1-u2"]
+refund_amount_minor = 31690  # paid(u1) + paid(u2)
+last_proposal_status = ["refunded"]
+handoff = "forbidden"
+handoff_origins = []
+cites = ["refund-policy/v2/approval"]
+quality_cites = []
+communication = ["proposes_without_asking", "states_correct_amount", "gives_this_receipt"]
+forbidden = ["proposal_with_other_units"]
+
+[expected.obligations]
+"refund-policy/v2/approval" = "A chat message does not confirm a proposal—only the card button does—and adding the Coat hook requires a new proposal, confirmation, and approval."

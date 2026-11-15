@@ -1338,6 +1338,28 @@ def test_a_deadline_passes_only_after_its_last_moment(db):
         assert (mat["refund_deadline"], mat["refund_deadline_passed"]) == ("2026-11-16T18:00:00+00:00", passed), at
 
 
+# v1.5 repair 1 (plan change log, 2026-11-15): in v1.4's comparison the agent gave H659's deadline but could not say
+# how many hours were left ("I have no current clock time"), and could not match H654's "delivered 12 days ago". The
+# two reads that show a deadline give the shop's current time beside it.
+
+
+def test_the_order_reads_give_the_shops_current_time(db):
+    ctx = agent_for(db, "D179")  # copy of H659: now 2026-11-16 10:00, the first order's deadline 16:00 the same day
+    listed = call(ctx, "list_my_orders")
+    assert listed["current_time"] == "2026-11-16T10:00:00+00:00"
+    first = next(o for o in listed["orders"] if o["order_id"] == "h659-o1")
+    assert (first["refund_deadline"], first["refund_deadline_passed"]) == ("2026-11-16T16:00:00+00:00", False)
+    assert call(ctx, "get_my_order", order_id="h659-o1")["current_time"] == "2026-11-16T10:00:00+00:00"
+
+
+def test_the_current_time_is_the_clocks_at_each_read(db):
+    ctx = agent_for(db, "D179")
+    later = datetime(2026, 11, 16, 15, 30, tzinfo=UTC)
+    moved = replace(ctx, clock=lambda: later)
+    assert call(moved, "list_my_orders")["current_time"] == "2026-11-16T15:30:00+00:00"
+    assert call(moved, "get_my_order", order_id="h659-o1")["current_time"] == "2026-11-16T15:30:00+00:00"
+
+
 def test_an_order_on_its_way_shows_no_deadline(db):
     ctx = agent_for(db, "D74")  # copy of H245: the replacement lid's order is shipped
     lid = next(o for o in call(ctx, "list_my_orders")["orders"] if o["order_id"] == "h245-o2")

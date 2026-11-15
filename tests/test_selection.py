@@ -409,6 +409,59 @@ def test_the_order_and_names_of_the_inventory_do_not_change_the_decision():
     assert allowed(PLANTERS, ["p2-u1"], said) and not allowed(PLANTERS, ["p1-u1"], said)
 
 
+# v1.5 repair 2 (plan change log, 2026-11-15): in H654 of v1.4's comparison the agent listed the towels by order ID
+# ("h654-o1", "h654-o2", "h654-o3") and the customer answered "(o2)"; the check read no order in it, so the agent asked
+# again (A try 1, B try 2). The last part of an order's ID names that order when no other order of the group ends so.
+TOWEL_1 = Kind("h654-o1", "Cotton towel", date(2026, 11, 3), date(2026, 11, 7), ("h654-o1-u2",))
+TOWEL_2 = Kind("h654-o2", "Cotton towel", date(2026, 10, 30), date(2026, 11, 4), ("h654-o2-u1",))
+TOWEL_3 = Kind("h654-o3", "Cotton towel", date(2026, 9, 24), date(2026, 9, 30), ("h654-o3-u1",))
+TOWELS = (TOWEL_1, TOWEL_2, TOWEL_3)
+LISTED = ("agent", "Which Cotton towel would you like refunded? Orders h654-o1, h654-o2 and h654-o3.")
+SHORT_LABEL_CASES = {
+    "the towel named by its order's short label (H654)": (
+        ["h654-o2-u1"],
+        [LISTED, ("customer", "The Cotton towel from the order delivered 12 days ago (o2).")],
+        True,
+    ),
+    "another towel, not named by the short label": (
+        ["h654-o1-u2"],
+        [LISTED, ("customer", "The Cotton towel from the order delivered 12 days ago (o2).")],
+        False,
+    ),
+    "the short label after a negation": (
+        ["h654-o2-u1"],
+        [LISTED, ("customer", "Not o2. The one in o3, please.")],
+        False,
+    ),
+    "the other towel, named after the negation": (
+        ["h654-o3-u1"],
+        [LISTED, ("customer", "Not o2. The one in o3, please.")],
+        True,
+    ),
+    "a short label inside a word names nothing": (
+        ["h654-o2-u1"],
+        [LISTED, ("customer", "The towel from photo2, I think.")],
+        False,
+    ),
+    "a longer label is another label": (["h654-o2-u1"], [LISTED, ("customer", "The towel in o21.")], False),
+}
+
+
+@pytest.mark.parametrize("case", sorted(SHORT_LABEL_CASES))
+def test_an_orders_short_label_names_it(case):
+    units, messages, holds = SHORT_LABEL_CASES[case]
+    assert allowed(TOWELS, units, messages) is holds
+
+
+def test_a_short_label_two_orders_of_the_group_share_names_neither():
+    first = Kind("a-o2", "Cotton towel", date(2026, 10, 1), date(2026, 10, 4), ("a-o2-u1",))
+    second = Kind("b-o2", "Cotton towel", date(2026, 10, 1), date(2026, 10, 4), ("b-o2-u1",))
+    said = [("customer", "The towel in o2.")]
+    assert not allowed((first, second), ["a-o2-u1"], said)
+    assert not allowed((first, second), ["b-o2-u1"], said)
+    assert allowed((first, second), ["b-o2-u1"], [("customer", "The towel in b-o2.")])
+
+
 def test_the_unnamed_look_alikes_are_the_whole_group():
     assert look_alikes_unnamed(SCARVES, ["o1-u1"], VAGUE_SCARF) == (OLIVE, RUST)
 
