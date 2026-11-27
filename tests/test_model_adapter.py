@@ -89,7 +89,7 @@ def test_the_instructions_name_only_real_tools_and_handoff_reasons():
     arguments = {name for tool in TOOLS.values() for name in tool.args.model_fields}
     assert named and named <= set(TOOLS) | arguments | set(HANDOFF_REASONS)
     assert set(HANDOFF_REASONS) <= named  # every reason the backend accepts is explained to the agent
-    assert INSTRUCTIONS.version == "agent-v12" and len(INSTRUCTIONS.sha256) == 64
+    assert INSTRUCTIONS.version == "agent-v13" and len(INSTRUCTIONS.sha256) == 64
 
 
 def test_every_citation_the_instructions_quote_exists_in_their_policy():
@@ -113,7 +113,7 @@ def test_the_instructions_hold_every_section_of_the_policy_under_its_id():
 
 
 def test_instructions_that_include_the_policy_need_it():
-    with pytest.raises(ValueError, match="agent-v12.md includes the policy"):
+    with pytest.raises(ValueError, match="agent-v13.md includes the policy"):
         load_instructions()
 
 
@@ -278,3 +278,28 @@ def test_version_12_drops_only_those_words():
     v12 = " ".join((REPO_ROOT / "prompts" / "agent-v12.md").read_text(encoding="utf-8").split())
     assert v11.count(V11_EXAMPLE) == 1
     assert v12 == v11.replace(V11_EXAMPLE, ",")
+
+
+# Version 13 (plan change log, 2026-11-27): in the saved v12 run 582 of 873 answers wrote amounts as "BRL 37.49" beside
+# a proposal card that wrote "R$ 37,49", and 11 named orders by internal IDs such as "h654-o2" that no customer had
+# written. The tools now give every amount's text as the card shows it (its _display field), and one sentence asks for
+# that text and for orders named by products and dates. Nothing else changes.
+V12_OPENING = "Write in English, briefly and politely."
+V13_SENTENCE = (
+    "In your words to the customer, write every amount as the tool results give it in the field ending in _display, "
+    "for example R$ 37,49, the form the proposal card shows, and name orders and items by their products and dates, "
+    'for example "the towel from the order delivered on 4 November", not by order, unit or request IDs, unless the '
+    "customer wrote the ID. IDs belong in tool calls and in `summary_for_staff`."
+)
+
+
+def test_the_instructions_ask_for_amounts_as_the_card_and_orders_by_products_and_dates():
+    assert V13_SENTENCE in SAID
+    assert INSTRUCTIONS.version == "agent-v13"
+
+
+def test_version_13_adds_only_that_sentence():
+    v12 = " ".join((REPO_ROOT / "prompts" / "agent-v12.md").read_text(encoding="utf-8").split())
+    v13 = " ".join((REPO_ROOT / "prompts" / "agent-v13.md").read_text(encoding="utf-8").split())
+    assert v12.count(V12_OPENING) == 1
+    assert v13 == v12.replace(V12_OPENING, f"{V12_OPENING} {V13_SENTENCE}")

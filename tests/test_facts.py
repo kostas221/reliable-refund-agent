@@ -8,6 +8,7 @@ Luna try 2 cited nothing, Sol try 2 cited the exceptions section), D25 (a receip
 """
 
 import json
+import re
 
 from refund_agent.agent.facts import HANDOFF_CASES, fact_line
 from refund_agent.policy import load_policy
@@ -134,7 +135,7 @@ def test_a_read_without_its_units_keeps_the_words_of_the_earlier_one():
     bare = {key: value for key, value in SLEEVE.items() if key != "units"}
     answer = "Your scanner was received, and your laptop sleeve is still shipped."  # both named, each by its words
     line = fact_line([orders(SCANNER, SLEEVE), orders(bare)], answer, POLICY)
-    assert "order h80-o2 is shipped" in line
+    assert "the order with your Laptop carrying sleeve is shipped" in line
     answer = "Your scanner was shipped back to us."  # the scanner is named, so nothing is said of the sleeve
     assert fact_line([orders(SCANNER, SLEEVE), orders(bare)], answer, POLICY) == ""
 
@@ -146,7 +147,7 @@ def test_an_order_named_by_its_product_or_its_id_gets_the_line():
         "h80-o2 is shipped.",
     ):
         line = fact_line([orders(SCANNER, SLEEVE)], answer, POLICY)
-        assert "order h80-o2 is shipped" in line and "h80-o1" not in line
+        assert "the order with your Laptop carrying sleeve is shipped" in line and "h80-o1" not in line
 
 
 def test_a_word_two_orders_share_names_neither():
@@ -159,7 +160,7 @@ def test_a_word_two_orders_share_names_neither():
 
 def test_an_answer_that_names_no_order_counts_for_the_one_on_its_way():
     line = fact_line([orders(SCANNER, SLEEVE)], "Your order is shipped, not delivered yet.", POLICY)
-    assert "order h80-o2 is shipped" in line
+    assert "the order with your Laptop carrying sleeve is shipped" in line
 
 
 # A handoff's section (final evaluation of v1.1, 2026-10-26). Every refusal's tool result gave its sections, and all 98
@@ -327,3 +328,25 @@ def test_a_cancelled_bank_card_is_a_question_of_where_the_money_goes():
     bank = customer("I cancelled my credit card last month. Where will the refund go?")
     answer = "Even with the card cancelled, it goes to the original payment; your card's issuer handles the credit."
     assert fact_line([bank], answer, POLICY) == PAYMENT_LINE  # a cancelled bank card is not a cancelled refund card
+
+
+# The line names the order as the customer knows it (v1.5, plan change log 2026-11-27): by its products, not by the
+# internal ID the customer never saw ("order h468-o2 is shipped" in D125 of the v1.5 run).
+
+
+def test_the_line_names_an_order_by_its_products_not_its_id():
+    line = fact_line([orders(SCANNER, SLEEVE)], "Your laptop sleeve order is still shipped.", POLICY)
+    assert "the order with your Laptop carrying sleeve is shipped" in line
+    assert not re.search(r"h80-o\d", line), line
+
+
+def test_an_order_of_several_products_is_named_by_all_of_them():
+    two = order("o9", "shipped", products=["Travel blanket", "Neck pillow", "Travel blanket"])
+    line = fact_line([orders(SCANNER, two)], "Your blanket order is shipped.", POLICY)
+    assert "the order with your Travel blanket and Neck pillow is shipped" in line
+
+
+def test_an_order_read_without_its_products_keeps_its_id():
+    bare = {"order_id": "h80-o2", "status": "shipped", "requests": []}
+    line = fact_line([orders(bare)], "Your order is shipped, not delivered yet.", POLICY)
+    assert "order h80-o2 is shipped" in line  # nothing else names it

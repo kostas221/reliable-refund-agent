@@ -107,13 +107,13 @@ def _handoffs(history: Sequence[dict]) -> list[tuple[str, list[str]]]:
 
 def _tool_facts(
     history: Sequence[dict],
-) -> tuple[dict[str, None], set[str], dict[str, tuple[str, frozenset[str]]]]:
-    """Receipts shown as paid (in order), receipts paid in this conversation, and each order's latest read: its status
-    and the words of its products. A later read of an order replaces the earlier one; a read without units keeps the
-    earlier words."""
+) -> tuple[dict[str, None], set[str], dict[str, tuple[str, frozenset[str], tuple[str, ...]]]]:
+    """Receipts shown as paid (in order), receipts paid in this conversation, and each order's latest read: its status,
+    the words of its products and their names. A later read of an order replaces the earlier one; a read without units
+    keeps the earlier words and names."""
     shown: dict[str, None] = {}
     paid_here: set[str] = set()
-    latest: dict[str, tuple[str, frozenset[str]]] = {}
+    latest: dict[str, tuple[str, frozenset[str], tuple[str, ...]]] = {}
     for message in history:
         if message.get("role") != "tool":
             continue
@@ -136,11 +136,12 @@ def _tool_facts(
                 continue
             order_id, status = order.get("order_id"), order.get("status")
             if isinstance(order_id, str) and isinstance(status, str):
-                words = latest.get(order_id, ("", frozenset()))[1]
+                _, words, names = latest.get(order_id, ("", frozenset(), ()))
                 if isinstance(order.get("units"), list):
-                    products = " ".join(str(u.get("product") or "") for u in order["units"] if isinstance(u, dict))
-                    words = frozenset(_WORD.findall(products.lower()))
-                latest[order_id] = (status, words)
+                    found_names = [str(u.get("product") or "") for u in order["units"] if isinstance(u, dict)]
+                    words = frozenset(_WORD.findall(" ".join(found_names).lower()))
+                    names = tuple(dict.fromkeys(name for name in found_names if name))
+                latest[order_id] = (status, words, names)
             for request in order.get("requests") or []:
                 if isinstance(request, dict) and request.get("receipt_number"):
                     shown[request["receipt_number"]] = None
@@ -152,16 +153,25 @@ def _tool_facts(
     return shown, paid_here, latest
 
 
-def _named_orders(answer: str, latest: dict[str, tuple[str, frozenset[str]]]) -> set[str]:
+def _named_orders(answer: str, latest: dict[str, tuple[str, frozenset[str], tuple[str, ...]]]) -> set[str]:
     """The orders the answer names: by their ID, or by a word of their products that no other order in view has."""
     text_ = answer.lower()
     words = set(_WORD.findall(text_))
     named = set()
-    for order_id, (_, own) in latest.items():
-        others = set().union(*(w for other, (_, w) in latest.items() if other != order_id))
+    for order_id, (_, own, _) in latest.items():
+        others = set().union(*(w for other, (_, w, _) in latest.items() if other != order_id))
         if re.search(rf"(?<![a-z0-9-]){re.escape(order_id.lower())}(?![a-z0-9-])", text_) or (own - others) & words:
             named.add(order_id)
     return named
+
+
+def _order_name(order_id: str, names: tuple[str, ...]) -> str:
+    """An order as the customer knows it, by its products ("the order with your Travel blanket and Neck pillow"), not by
+    the internal ID they never saw (v1.5, plan change log 2026-11-27); by the ID only when no read gave its products."""
+    if not names:
+        return f"order {order_id}"
+    listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    return f"the order with your {listed}"
 
 
 def fact_line(history: Sequence[dict], answer: str, policy: Policy) -> str:
@@ -182,14 +192,16 @@ def fact_line(history: Sequence[dict], answer: str, policy: Policy) -> str:
     if eligible not in answer and eligible not in said_before:
         named = [
             (order_id, status)
-            for order_id, (status, _) in latest.items()
+            for order_id, (status, _, _) in latest.items()
             if status in STATUS_WORDS and re.search(rf"\b{status}\b", answer, re.IGNORECASE)
         ]
         about = _named_orders(answer, latest)
         if about:
             named = [(order_id, status) for order_id, status in named if order_id in about]
         if named:
-            orders = ", ".join(f"order {order_id} is {status}" for order_id, status in named)
+            orders = ", ".join(
+                f"{_order_name(order_id, latest[order_id][2])} is {status}" for order_id, status in named
+            )
             sentences.append(
                 f"Only orders recorded as delivered can be refunded through this process, and {orders} ({eligible})."
             )

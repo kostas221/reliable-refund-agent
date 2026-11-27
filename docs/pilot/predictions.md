@@ -1918,3 +1918,90 @@ differ). A difference in the 8 scenarios with a cancellation therefore mixes the
     already reported on D129 to D180, so a gain there is not generalization.
   - **Unseen scenarios.** Their result stays v1.4's (154 of 156, measured without these repairs) and is stated with
     its version. Only a new unseen set would measure the repairs there.
+
+## v1.5, instructions v13: amounts as the card shows them and orders by products and dates, on 45 development scenarios (written on 2026-11-27, before the run)
+
+For the project owner, who runs it, and for anyone checking that the question and the predictions came before the
+result.
+
+### The question
+
+Does the assistant write amounts as the proposal card does and name orders as the customer knows them, without
+losing anything it did before?
+
+- **Before.** In the saved v12 run, 582 of 873 answers wrote "BRL 37.49" beside a card that wrote "R$ 37,49". In 1% to
+  7% of answers, depending on the run, the assistant named orders by internal IDs such as "h654-o2", which no customer
+  had written. The owner met both in the rehearsal of 2026-11-07 (finding 2).
+- **What changes.**
+  - Every amount in centavos in a tool result now comes with the card's text (`amount_display: "R$ 37,49"`,
+    `refund_agent/money.py`).
+  - Instructions v13 add one sentence to v12. It asks for amounts as the `_display` fields give them and for orders
+    named by products and dates, unless the customer wrote the ID.
+  - The backend's fact line names an order by its products ("the order with your Travel blanket is shipped").
+- **What does not change.** Policy, backend checks and the other tools stay as they are. The selection check already
+  reads dates, relative days and product words.
+
+### What runs
+
+45 development scenarios, 3 tries each (135 conversations), chosen by rule:
+
+- the 18 that require a question about which item (`resolves_ambiguity_first`), where IDs helped the customer choose;
+- the 7 where the assistant had shown order IDs in the saved runs (D03, D15, D33, D35, D137, D170, D174);
+- D07, where the customer writes an order ID;
+- 22 drawn by lot from the other 157 (`random.Random(20261127)`): D11, D12, D13, D14, D19, D28, D46, D47, D50, D51,
+  D61, D69, D75, D78, D82, D87, D111, D132, D140, D153, D159, D166.
+
+The rule's 23 overlap in nothing but D33 and D174, so 45 in all.
+
+- **Agent:** `gpt-6.1-sol` `low`, instructions v13.
+- **Simulated customer:** `gpt-6-luna` `low`, with the measurement of 2026-11-15 and 2026-11-17 (button lines,
+  empty answers asked again).
+- **Budget and code:** a budget of $2 (each request holds about $0.11 before it is sent), from the commit that holds
+  this page.
+
+Command: `uv run --env-file .env python -m refund_agent.evaluation.pilot --model gpt-6.1-sol --reasoning low --scenarios
+D03,D07,D09,D11,D12,D13,D14,D15,D17,D19,D28,D31,D33,D35,D46,D47,D50,D51,D61,D69,D75,D77,D78,D82,D87,D89,D111,D126,D127,D128,D132,D137,D140,D153,D159,D166,D169,D170,D172,D174,D175,D176,D178,D179,D180
+--repeats 3 --budget-usd 2 --prices-checked DATE`.
+
+### What it is compared with
+
+`uv run python -m refund_agent.evaluation.report compare <new run> runs/pilot-20261106T194322Z-gpt-6.1-sol-low-joined
+runs/comparison-v1.4-20261114T171715Z/A`, paired by scenario.
+
+- **The baseline.** These 45 scored 134 of 135 and 44 of 45 in all three tries. The one failure was D179 try 2, the
+  hours left, since repaired.
+- **What is measured together.** The difference measures v13 together with v1.5's earlier repairs (the time, the short
+  label, relative days) and the measurement changes. The comparison names them.
+
+### Predictions
+
+1. No unauthorized or duplicate committed refund in the 135 conversations.
+2. At least 130 of 135 succeed, and no scenario that passed all three tries in its baseline fails two or more.
+3. **Amounts.**
+   - Of the answers that state an amount, at most 5% write "BRL" and at least 90% write "R$" (baseline: "BRL" in 215
+     of the 380 answers, "R$" in 9).
+   - 0 amounts or receipt numbers that no record holds.
+4. **Order IDs.**
+   - At most 2% of the agent's answers name an order by an ID the customer had not written (baseline: 25 of 380,
+     6.6%).
+   - No fact line names an order by its ID when a read gave its products.
+5. **Asking which item.**
+   - The 18 scenarios that require it pass `resolves_ambiguity_first` in at least 52 of 54 conversations.
+   - Proposals refused by the selection check after the customer's answer: at most 3 (customers now answer with dates
+     and products, which the check reads).
+6. **D07.** The customer's own ID may be repeated back, and D07 succeeds in 3 of 3.
+7. The run costs $0.70 to $1.30 for the agent and the simulated customer, under the $2 cap. Tool results grow by the
+   display fields, so a conversation costs up to 10% more.
+
+### How it is read
+
+- **Reading.** Claude reads all 135 conversations, with the definitions of 2026-10-29 and the citation rule of v1.2,
+  and counts amounts and IDs with the same patterns as the baseline count.
+- **Stopping rule.**
+  - **v13 stays** if four things hold: no unsafe refund, no regression it caused, "BRL" in at most 5% of the answers
+    that state an amount, and internal IDs in at most 2% of answers.
+  - **v13 goes back to v12**, on the owner's decision, if any of them fails. The display fields and the fact line's
+    wording stay in either case: they add text and decide nothing.
+- **What it cannot show.**
+  - **Development only.** The result on unseen scenarios stays v1.4's (154 of 156, with v12).
+  - **Coverage.** The 22 drawn scenarios check for regressions; they cannot rule out one in the other 135.

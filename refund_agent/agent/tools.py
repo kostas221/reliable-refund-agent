@@ -29,6 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import Engine, text
 
 from refund_agent import eligibility, reads
+from refund_agent.money import shown
 from refund_agent.policy import Policy
 from refund_agent.refunds import (
     HANDOFF_REASONS,
@@ -158,6 +159,21 @@ class HandoffArgs(_Args):
 def _plain(value: Any) -> Any:
     """JSON-ready: datetimes as ISO 8601 text."""
     return json.loads(json.dumps(value, default=lambda v: v.isoformat() if isinstance(v, datetime) else str(v)))
+
+
+def _with_display(value: Any, currency: str) -> Any:
+    """Every amount in centavos ("amount_minor": 3749) with the text the proposal card shows for it beside it
+    ("amount_display": "R$ 37,49"), at every depth (v1.5, plan change log 2026-11-27)."""
+    if isinstance(value, list):
+        return [_with_display(item, currency) for item in value]
+    if not isinstance(value, dict):
+        return value
+    out = {}
+    for key, item in value.items():
+        out[key] = _with_display(item, currency)
+        if key.endswith("_minor") and isinstance(item, int) and not isinstance(item, bool):
+            out[key.removesuffix("_minor") + "_display"] = shown(item, currency)
+    return out
 
 
 def _orders(ctx: ToolContext) -> list[dict]:
@@ -568,7 +584,7 @@ def call_tool(ctx: ToolContext, name: str, arguments: str, call_id: str) -> dict
         problems = "; ".join(f"{'.'.join(map(str, e['loc'])) or 'arguments'}: {e['msg']}" for e in error.errors())
         return {"ok": False, "error": "invalid_arguments", "explanation": problems}
     try:
-        return {"ok": True, **_plain(tool.run(ctx, args, call_id))}
+        return {"ok": True, **_with_display(_plain(tool.run(ctx, args, call_id)), ctx.policy.currency)}
     except Refused as refusal:
         return {
             "ok": False,

@@ -142,6 +142,7 @@ def test_the_agent_sees_the_customers_earlier_requests(db):
             "proposal_id": "d10-p1",
             "status": "expired",
             "amount_minor": 8990,
+            "amount_display": "R$ 89,90",  # as the card shows it (v1.5, plan change log 2026-11-27)
             "unit_ids": ["d10-o1-u1"],
             "created_at": "2026-09-11T09:00:00+00:00",
             "receipt_number": None,
@@ -1390,6 +1391,41 @@ def test_the_current_time_is_the_clocks_at_each_read(db):
     moved = replace(ctx, clock=lambda: later)
     assert call(moved, "list_my_orders")["current_time"] == "2026-11-16T15:30:00+00:00"
     assert call(moved, "get_my_order", order_id="h659-o1")["current_time"] == "2026-11-16T15:30:00+00:00"
+
+
+# Amounts as the card shows them (v1.5, plan change log 2026-11-27): every amount in centavos that a tool gives the
+# agent comes with the text the proposal card shows for it, so the assistant's words and the card agree.
+
+
+def _amounts(value, path=""):
+    """Every (path, key, centavos, its display text or None) in a tool result."""
+    found = []
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key.endswith("_minor") and isinstance(item, int) and not isinstance(item, bool):
+                found.append((path, key, item, value.get(key.removesuffix("_minor") + "_display")))
+            found += _amounts(item, f"{path}.{key}")
+    elif isinstance(value, list):
+        for n, item in enumerate(value):
+            found += _amounts(item, f"{path}[{n}]")
+    return found
+
+
+def test_every_amount_a_tool_gives_comes_with_the_cards_text(db):
+    from refund_agent.money import shown
+
+    ctx = agent_for(db, "D01")
+    results = [call(ctx, "list_my_orders"), call(ctx, "get_my_order", order_id="d01-o1")]
+    results.append(call(ctx, "assess_refund", order_id="d01-o1", unit_ids=["d01-o1-u1"]))
+    proposed = call(ctx, "propose_refund", order_id="d01-o1", unit_ids=["d01-o1-u1"])
+    results.append(proposed)
+    approve(ctx, proposed["proposal_id"], "d01-rui")
+    results += [call(ctx, "execute_refund", "pay-1"), call(ctx, "get_request_status")]
+    amounts = [found for result in results for found in _amounts(result)]
+    assert len(amounts) >= 6, amounts  # units, the assessment, the proposal, the receipt and its units, the status
+    for path, key, minor, written in amounts:
+        assert written == shown(minor, "BRL"), (path, key, minor, written)
+    assert proposed["amount_display"] == "R$ 49,90"
 
 
 def test_an_order_on_its_way_shows_no_deadline(db):

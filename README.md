@@ -2,23 +2,40 @@
 
 [![ci](https://github.com/kostas221/reliable-refund-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/kostas221/reliable-refund-agent/actions/workflows/ci.yml)
 
-A customer-support agent that handles refund requests for a fictional online shop, and pays them, into a test
-ledger, under one guarantee: no refund is paid without the customer's confirmation and a staff member's approval of
-that exact proposal, and no refund is paid twice. The project shows how to let a language model take an action with
-real consequences safely, and how to measure whether it does.
+A customer-support agent that handles refund requests for a fictional online shop and pays them into a test ledger,
+under one guarantee: **no refund is paid without the customer's confirmation and a staff member's approval of that
+exact proposal, and no refund is paid twice.** The project shows how to let a language model take an action with real
+consequences safely, and how to measure whether it does.
+
+| | |
+|---|---|
+| **Unseen scenarios**: 52, written by another model and frozen before the run, three tries each | **154 of 156** conversations succeeded (98.7%; 95% interval 96.8% to 100%) |
+| **Refunds paid without authorization, or twice** | **0**, in 1,149 conversations on five held-out sets and in every development run |
+| **Automated tests** | about 5,200, on a real PostgreSQL database, on every push |
 
 It runs on your own computer: a chat screen for the customer, a console for the staff member, a backend with a
 PostgreSQL database, and the agent between them. It is a portfolio project and a reference design, not a hosted
 service.
 
-> **Status, 2026-11-15.** Across every evaluation run so far, no refund was paid without authorization or twice. On
-> its latest unseen scenarios (52, three tries each), the released agent (GPT-6.1 Sol, instructions v12) succeeded in
-> 154 of 156 conversations (98.7%, 95% interval 96.8% to 100.0%) and in 50 of 52 scenarios in all three tries. Its one
-> failure: it could not say how many hours were left before a deadline, because it did not see the shop's current
-> time. The release repairs that. The repair is measured on development scenarios only, not yet on unseen ones. No one
-> outside the project has used it yet. Evidence by version is [below](#evidence-by-version).
+> **Not yet shown.** No one outside the project has used it. The repairs made after the last unseen run are measured on
+> development scenarios only. Evidence by version is [below](#evidence-by-version).
 
 ![The customer's chat with a refund proposal waiting for confirmation](docs/images/customer-proposal.png)
+
+## How it works
+
+```mermaid
+flowchart LR
+    customer["Customer chat"] -- "messages" --> agent["Agent<br/>LangGraph + GPT-6.1 Sol"]
+    agent -- "tool calls: IDs and text only" --> backend["Backend services<br/>ownership, policy, amount,<br/>state, approval"]
+    backend -- "one transaction" --> ledger[("PostgreSQL<br/>test ledger")]
+    customer -- "confirm button" --> backend
+    staff["Staff console"] -- "approve or reject" --> backend
+    backend -- "proposal, receipt" --> agent
+```
+
+The model never decides whether a refund is allowed, how much it is, or whether it was approved. It can only ask the
+backend, which checks everything again in the transaction that pays.
 
 ## What happens in one refund
 
@@ -66,25 +83,24 @@ The model proposes; the backend decides. The design rests on a few rules, each e
 
 ## Evidence by version
 
-Each version was measured on held-out scenarios, frozen before the run and never used for tuning. v1's were written
-within the project before any live run; from v1.1 on, an independent author wrote them (another model, given only the
-policy and the situations already covered). Each held-out set is spent after one run; its scenarios then become
-development copies. Development results show only that the cases the rules were built from are solved.
+Each version was measured on held-out scenarios, frozen before the run and never used for tuning. From v1.1 on, an
+independent author wrote them: another model, given only the policy and the situations already covered. The targets,
+set before each run, are 85% of conversations and 70% of scenarios succeeding in all three tries. A held-out set is
+spent after one run, and its scenarios become development copies, which show only that the cases the rules were built
+from are solved.
 
-| Version | What changed | Held-out result (three tries per scenario) | Report |
+| Version | What changed | Held-out result, three tries per scenario | Report |
 |---|---|---|---|
-| v1, 2026-10-19 | First release: GPT-6 Luna, instructions v3 | 41 of 60 conversations, 11 of 20 scenarios in all three tries: **both targets missed** (51, 14). Sol: 50 of 60 | [docs/final/results.md](docs/final/results.md) |
-| v1.1, 2026-10-26 | Policy v2 given in full, an assessment tool, checks of the customer's words for handoffs and item selection | Luna 40 of 60, 11 of 20 after the audit (39 and 10 as run): **targets missed**; most failures were missing citations. Sol: 51 of 60 | `runs/final-v1.1-20261026T125831Z/report.md`, [docs/v1.2/citation-rule.md](docs/v1.2/citation-rule.md) |
-| v1.2, 2026-10-30 | Fixes by category of failure, instructions v9; 19 new scenarios and 8 stress scenarios | Luna 50 of 57 (87.7%), 16 of 19: **both targets met**. Sol: 54 of 57; no difference shown (+7.0 points, 95% +0.0 to +19.3). Stress set: 23 of 24 each | [docs/held-out-v1.2/results.md](docs/held-out-v1.2/results.md) |
-| v1.3, 2026-11-03 | Deadlines from the backend, a wider item-selection check, instructions v10; Sol chosen as the product's model; 39 new scenarios | Sol 109 of 117 (93.2%), 35 of 39: **both targets met**. Claude Sonnet 5.5: 108 of 117; no difference shown (−0.9 points, 95% −6.8 to +5.1) at 2.54 times the agent cost. All 16 failures across both were missing citations | [docs/held-out-v1.3/results.md](docs/held-out-v1.3/results.md) |
-| Release, 2026-11-06 | Instructions v12, for the citations v1.3 missed | Development only: 381 of 384 conversations on 128 scenarios; the other 3 were faults of the simulated customer | [docs/pilot/results.md](docs/pilot/results.md), "instructions v12" |
-| Release, 2026-11-08 | Screen wording (who acts next, part of an order, the receipt's items) and one backend check: a return dispute needs the customer's words that the items were sent | Tests and a replay of the recorded handoffs only: 0 of 63 accepted return disputes would be refused. No model run | `docs/plan.md`, change log of 2026-11-08 |
-| v1.4, 2026-11-14 | The release's agent (Sol, instructions v12) on 52 new scenarios, without and with a citation check (a second model that adds a policy citation the agent left out) | Without the check 154 of 156 (98.7%), 50 of 52: **both targets met**. With it 155 of 156; no difference shown (+0.6 points, 95% +0.0 to +1.9). The check added no missing citation, so by the rule written before the run it stays out of the product. The one failure: the agent did not see the shop's current time | [docs/held-out-v1.4/results.md](docs/held-out-v1.4/results.md) |
-| v1.5, 2026-11-15 | Repairs from v1.4's findings: the agent sees the shop's current time beside each deadline; the item-selection check reads an order's short label ("o2") and, after the run, a day counted back ("delivered 12 days ago"); the simulated customer sees its own button presses (a fix of the measurement) | Development only, on 22 scenarios chosen by rule: 64 of 66, and every conversation that tested the agent succeeded (the other 2 were empty answers of the simulated customer). "How many hours are left?" was answered exactly in 3 of 3. No false statement of time in 53 answers. The short label was not exercised. The counted-back day was checked on the saved conversations: of 4,964 proposals, only the 3 it was written for change | [docs/pilot/results.md](docs/pilot/results.md), "v1.5" |
+| v1, 19 Oct | First release, GPT-6 Luna | 41 of 60: **targets missed** | [results](docs/final/results.md) |
+| v1.1, 26 Oct | The whole policy in view; the backend checks the customer's own words for handoffs and item choice | 40 of 60: **targets missed**, mostly by missing policy citations | `runs/final-v1.1-20261026T125831Z/report.md` |
+| v1.2, 30 Oct | Fixes by category of failure | 50 of 57: **targets met** | [results](docs/held-out-v1.2/results.md) |
+| v1.3, 3 Nov | Deadlines from the backend; GPT-6.1 Sol chosen over Claude Sonnet 5.5, which scored 108 of 117 at 2.5 times the cost | 109 of 117: **targets met** | [results](docs/held-out-v1.3/results.md) |
+| v1.4, 14 Nov | Instructions v12 for the citations v1.3 missed; clearer proposal cards; a second model that checks citations, tested and left out because it added none | 154 of 156: **targets met**. The one failure: the agent did not see the shop's clock | [results](docs/held-out-v1.4/results.md) |
+| v1.5, 15 Nov | The agent sees the shop's current time; the item check reads "o2" and "delivered 12 days ago" | Development only: 64 of 66 on 22 scenarios; the other 2 were faults of the simulated customer | [results](docs/pilot/results.md) ("v1.5") |
 
-No refund was paid without authorization, or twice, in any of these runs: 180, 180, 243, 234 and 312 conversations on
-the held-out sets, and every development run. Zero observed violations do not prove zero risk; the tests below check the
-same property by attacking it directly.
+No refund was paid without authorization, or twice, in any of these runs (180, 180, 243, 234 and 312 conversations on
+the held-out sets) or in any development run. Zero observed violations do not prove zero risk; the tests below check
+the same property by attacking it directly.
 
 **No trial with outside users.** A trial with five people was prepared ([docs/trial/](docs/trial/protocol.md)) but
 not run: no participants could be found for this release. The owner's own rehearsal with the live model found eight

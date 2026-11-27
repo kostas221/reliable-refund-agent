@@ -48,7 +48,7 @@ from refund_agent.scenarios import format_brl
 # 2026-11-06): v11's run answered more often before any tool call (21 first answers against v10's 11 on D01-D89) and
 # D109 refused before looking the order up, so missed its earlier refund; v12 drops v11's words "as for a refusal you
 # give without calling a tool" and changes nothing else. Earlier versions stay for the runs made with them.
-INSTRUCTIONS_PATH = REPO_ROOT / "prompts" / "agent-v12.md"
+INSTRUCTIONS_PATH = REPO_ROOT / "prompts" / "agent-v13.md"
 
 
 @dataclass(frozen=True)
