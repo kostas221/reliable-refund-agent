@@ -578,6 +578,11 @@ def render(report: dict) -> str:
         + " |"
     )
     lines.append(
+        "| Simulated customer asked again after an empty answer | "
+        + " | ".join(str(c["diagnostics"].get("simulator_retries", 0)) for c in conf.values())
+        + " |"
+    )
+    lines.append(
         "| Proposals after a paid refund | "
         + " | ".join(str(c["diagnostics"]["proposals_after_receipt"]) for c in conf.values())
         + " |"

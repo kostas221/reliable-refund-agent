@@ -324,3 +324,16 @@ def test_the_numbers_count_reproduces_what_was_measured_on_2026_11_10():
     assert report._check({"answers read": 3, "lines": 1, "sections": 2, "problems": 1, "conversations": 1}) == (
         "3 / 1 (2) / 1 / 1"
     )
+
+
+def test_the_simulators_retries_after_an_empty_answer_are_counted_apart():
+    # v1.5 (plan change log, 2026-11-15): an empty answer asked once more changes nothing the agent did, but the reader
+    # should know the simulator needed it.
+    from refund_agent.evaluation.diagnostics import of_try, summarize
+    from refund_agent.scenarios import load_split
+
+    d137 = next(s for s in load_split("development") if s.id == "D137")
+    once = of_try({"messages": [], "simulator_retries": 1}, set(), {}, d137, "", POLICY)
+    twice = of_try({"messages": [], "simulator_retries": 2}, set(), {}, d137, "", POLICY)
+    older = of_try({"messages": []}, set(), {}, d137, "", POLICY)  # saved before retries existed
+    assert summarize([once, twice, older])["simulator_retries"] == 3

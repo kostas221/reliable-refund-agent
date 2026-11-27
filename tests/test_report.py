@@ -496,3 +496,20 @@ def test_a_run_without_the_check_has_no_citation_check_section(run):
     built = report.build(run)
     assert built.get("citation_check") is None
     assert "## Citation check" not in report.render(built)
+
+
+def test_the_simulators_retries_after_an_empty_answer_are_reported(tmp_path):
+    # v1.5 (plan change log, 2026-11-15): an empty answer of the simulated customer is asked once more; the report
+    # says how often, beside the reminders, so the reader knows the simulator needed it.
+    folder = configuration(tmp_path, "pilot-run", ["D01"])
+    recorded = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    recorded["identity"]["configuration"] = "A"
+    (folder / "manifest.json").write_text(json.dumps(recorded), encoding="utf-8")
+    for attempt in (1, 2, 3):
+        save(folder, "D01", attempt)
+    path = folder / "D01" / "try2" / "result.json"
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps(saved | {"simulator_retries": 2}), encoding="utf-8")
+    audit(folder, report.CLAUDE)
+    shown = report.render(report.build(folder))
+    assert "| Simulated customer asked again after an empty answer | 2 |" in shown

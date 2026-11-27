@@ -262,6 +262,8 @@ def of_try(
         "process": process_signals(saved.get("messages", [])),
         # The simulated customer reminded to answer before ending (review of 2026-10-27): answered or ended anyway.
         "simulator_reminders": Counter(saved.get("simulator_reminders", [])),
+        # Requests sent once more after an empty answer of the simulated customer (v1.5, plan change log 2026-11-15).
+        "simulator_retries": saved.get("simulator_retries", 0),
         # A quality citation under the rule of v1.2 never fails a conversation; it is counted here.
         "quality_citations": Counter(
             "shown" if citation in said else "not shown" for citation in scenario.expected.quality_cites
@@ -323,6 +325,7 @@ def summarize(per_try: list[dict]) -> dict:
         "proposal_denials": total["proposal_denials"],
         "checks_acted": dict(acted),
         "simulator_reminders": dict(reminders),
+        "simulator_retries": sum(d.get("simulator_retries", 0) for d in per_try),
         "quality_citations": dict(quality),
         "process": process,
         "citations_written": dict(written),

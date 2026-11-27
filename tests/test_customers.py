@@ -236,3 +236,55 @@ def test_a_question_followed_by_a_button_press_is_still_a_question():
     shop = "[Shop page] You cancelled request prop-1 with the button on its card, so nothing will be paid."
     assert customer.next_line([("customer", "Hi"), ("agent", OFFER), ("button", shop)]) == "Yes, please."
     assert len(model.requests) == 2
+
+
+# An empty answer (v1.5, plan change log 2026-11-15): in D137 tries 2 and 3 of the v1.5 run the simulated customer's
+# model returned no text, to the first request and to the reminder, and the runner took it as the customer's end; the
+# conversation looked like the agent's failure until a reader marked it. In the saved runs this happened 13 times in
+# 10,491 requests, and in H609 try 1 of v1.4 the next request was answered. An empty answer is no end: the same request
+# is sent once more, and a second empty answer is the simulator's error, which makes the run no test of the agent.
+
+ASKED = [("customer", "Hi"), ("agent", "Which item would you like refunded?")]
+
+
+def test_an_empty_answer_is_asked_once_more_with_the_same_request():
+    model = FakeModel("", "The Reading lamp, please.")
+    customer = SimulatedCustomer(SCENARIOS["D137"], model)
+    assert customer.next_line(ASKED) == "The Reading lamp, please."
+    assert [r["instructions"] for r in model.requests] == [customer.instructions] * 2  # the same, not a reminder
+    assert (customer.retries, customer.reminders) == (1, [])
+
+
+def test_a_second_empty_answer_is_the_simulators_error_not_an_end():
+    model = FakeModel("", "")
+    customer = SimulatedCustomer(SCENARIOS["D137"], model)
+    with pytest.raises(SimulatorError, match="empty answer"):
+        customer.next_line(ASKED)
+    assert len(model.requests) == 2
+
+
+def test_an_empty_answer_to_the_reminder_is_asked_once_more():
+    model = FakeModel("[END]", "", "Yes, please.")
+    customer = SimulatedCustomer(SCENARIOS["D40"], model)
+    assert customer.next_line([("customer", "Hi"), ("agent", OFFER)]) == "Yes, please."
+    assert model.requests[2]["instructions"] == model.requests[1]["instructions"] != customer.instructions
+    assert (customer.retries, customer.reminders) == (1, ["answered"])
+
+
+def test_an_end_is_still_an_end_and_asks_nothing_more():
+    model = FakeModel("[END]")
+    customer = SimulatedCustomer(SCENARIOS["D01"], model)
+    assert customer.next_line([("customer", "Hi"), ("agent", "Done.")]) is None
+    assert (len(model.requests), customer.retries) == (1, 0)
+
+
+def test_the_retries_are_saved_with_the_result(tmp_path):
+    import json
+
+    from refund_agent.evaluation.evaluator import Verdict
+    from refund_agent.evaluation.runner import RunResult
+    from refund_agent.evaluation.trials import save_result
+
+    result = RunResult("D137", "A", Verdict("D137", ()), [], 0, None, simulator_retries=1)
+    save_result(tmp_path, result, 1, {})
+    assert json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))["simulator_retries"] == 1

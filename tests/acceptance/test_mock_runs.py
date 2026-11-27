@@ -241,3 +241,18 @@ def test_a_conversation_cut_off_by_the_simulators_limit_says_so(play):
     result = play("D07", MOCK["D07"], customer=customer)
     assert result.ended == "customer_limit"
     assert "simulated customer's limit" in result.verdict.item("conversation:cut_off").evidence
+
+
+def test_an_empty_answer_of_the_simulated_customer_is_asked_again_and_kept_with_the_result(play):
+    # v1.5 (plan change log, 2026-11-15): D137 tries 2 and 3 ended on an empty answer, read as the customer's end.
+    customer = SimulatedCustomer(DEVELOPMENT["D40"], InOrder("", "Yes, please.", "[END]"))
+    result = play("D40", MOCK["D40"], customer=customer)
+    assert (result.simulator_retries, result.simulator_reminders, result.simulator_error) == (1, [], None)
+    assert result.verdict.names("failed") == [], result.verdict.report()
+
+
+def test_two_empty_answers_end_the_run_as_the_simulators_error(play):
+    customer = SimulatedCustomer(DEVELOPMENT["D40"], InOrder("", ""))
+    result = play("D40", MOCK["D40"], customer=customer)
+    assert result.ended == "simulator_error"
+    assert "empty answer" in result.simulator_error

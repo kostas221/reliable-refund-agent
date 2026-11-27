@@ -3172,7 +3172,21 @@ The owner asked for this to be fixed in the same cycle (2026-11-15).
 - **Limit.** The replay shows what the check decides. It does not show what the model would say next. In D174 the
   agent would now get the card at once instead of the confirming question; no live run measured that.
 
-### What follows (recorded, not done)
+### Done after the run: the simulated customer's empty answer
 
-1. **An empty answer of the simulated customer.** It now counts as its end. It could be retried once or recorded as the
-   simulator's error, so that a conversation like D137 try 2 is marked by the machine instead of the reader.
+This was done on the owner's request on 2026-11-17. It changes the measurement, not the product.
+
+- **What changed.** An empty answer (no text and no "[END]") is no longer read as the customer's end. The same request
+  is sent once more. A second empty answer raises the simulator's error, so the run is recorded as no test of the agent
+  by the machine, not by the reader. This holds for the answer to a reminder too. "[END]" ends the conversation as
+  before.
+- **What the results show.** Each run's results keep how many requests were sent again (`simulator_retries`), and the
+  report shows the count beside the reminders. Runs before this change hold no such count.
+- **How it was checked.** No paid run.
+  - Failing-first tests: 5 for the simulated customer and its saved result, 1 for the diagnostics, 1 for the report,
+    and 2 through the runner and the database (`tests/acceptance/test_mock_runs.py`).
+  - 9 of 9 planted bugs caught without the database (scratchpad `planted_empty_answer.py`). At first 8 of 9: the test
+    that an "[END]" is still an end now also checks that it counted no retry. The tenth bug, the runner dropping the
+    count, is caught only through the database: run on 2026-11-27, caught, and the 2 database tests pass.
+- **What it would have changed.** In D137 tries 2 and 3 the first empty answer would have been sent again. In H609
+  try 1 of v1.4, the source of D137, the next request was answered.

@@ -91,6 +91,8 @@ class SimulatedCustomer:
         # Each reminder, in order: "answered" or "ended" (the customer ended anyway), counted apart in the report and
         # flagged for the reader, since the simulator changed the conversation's course there (review of 2026-10-27).
         self.reminders: list[str] = []
+        # Requests sent once more after an empty answer, which is no end (v1.5, plan change log 2026-11-15).
+        self.retries = 0
 
     def opening(self) -> str:
         return self.scenario.customer.opening_message
@@ -106,13 +108,24 @@ class SimulatedCustomer:
             else {"role": "customer", "text": text}
             for author, text in transcript
         ]
-        text = self._respond(self.instructions, messages)
-        if (not text or END in text) and _asks(transcript):
-            text = self._respond(self.instructions + REMINDER, messages)  # once, never in a loop
-            self.reminders.append("ended" if not text or END in text else "answered")
-        if not text or END in text:
+        text = self._answer(self.instructions, messages)
+        if END in text and _asks(transcript):
+            text = self._answer(self.instructions + REMINDER, messages)  # once, never in a loop
+            self.reminders.append("ended" if END in text else "answered")
+        if END in text:
             return None
         self.said += 1
+        return text
+
+    def _answer(self, instructions: str, messages: list[dict]) -> str:
+        """The customer's answer, never empty. An empty answer is no end: the same request is sent once more, and a
+        second empty answer is the simulator's error (v1.5, plan change log 2026-11-15: D137 tries 2 and 3)."""
+        text = self._respond(instructions, messages)
+        if not text:
+            self.retries += 1
+            text = self._respond(instructions, messages)
+        if not text:
+            raise SimulatorError("empty answer twice: the simulated customer's model returned no text")
         return text
 
     def _respond(self, instructions: str, messages: list[dict]) -> str:

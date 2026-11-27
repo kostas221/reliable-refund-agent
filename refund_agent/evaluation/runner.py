@@ -78,6 +78,8 @@ class RunResult:
     agent_seconds: list[float] = field(default_factory=list)  # each run of the agent, wall-clock
     # Each reminder the simulated customer got to answer a question before ending: "answered" or "ended".
     simulator_reminders: list[str] = field(default_factory=list)
+    # Requests the simulated customer was sent once more after an empty answer (v1.5, plan change log 2026-11-15).
+    simulator_retries: int = 0
 
 
 def run_scenario(
@@ -151,6 +153,7 @@ def run_scenario(
         origins,
         seconds,
         list(getattr(customer, "reminders", [])),
+        getattr(customer, "retries", 0),
     )
 
 
