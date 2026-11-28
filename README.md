@@ -96,7 +96,7 @@ from are solved.
 | v1.2, 30 Oct | Fixes by category of failure | 50 of 57: **targets met** | [results](docs/held-out-v1.2/results.md) |
 | v1.3, 3 Nov | Deadlines from the backend; GPT-6.1 Sol chosen over Claude Sonnet 5.5, which scored 108 of 117 at 2.5 times the cost | 109 of 117: **targets met** | [results](docs/held-out-v1.3/results.md) |
 | v1.4, 14 Nov | Instructions v12 for the citations v1.3 missed; clearer proposal cards; a second model that checks citations, tested and left out because it added none | 154 of 156: **targets met**. The one failure: the agent did not see the shop's clock | [results](docs/held-out-v1.4/results.md) |
-| v1.5, 15 Nov | The agent sees the shop's current time; the item check reads "o2" and "delivered 12 days ago" | Development only: 64 of 66 on 22 scenarios; the other 2 were faults of the simulated customer | [results](docs/pilot/results.md) ("v1.5") |
+| v1.5, 15 to 27 Nov | The agent sees the shop's current time; the item check reads "o2" and "delivered 12 days ago"; instructions v13: amounts as the proposal card shows them (R$ 37,49, not BRL 37.49) and orders named by products and dates, not internal IDs | Development only: 64 of 66 on 22 scenarios (the other 2 were faults of the simulated customer), then 135 of 135 on 45, with every amount in the card's form and no internal ID in 361 answers | [results](docs/pilot/results.md) ("v1.5") |
 
 No refund was paid without authorization, or twice, in any of these runs (180, 180, 243, 234 and 312 conversations on
 the held-out sets) or in any development run. Zero observed violations do not prove zero risk; the tests below check
@@ -168,7 +168,7 @@ Open http://localhost:5173. More in [docs/screens.md](docs/screens.md).
 
 ### With the live model
 
-Live mode puts the evaluated agent (GPT-6.1 Sol, reasoning low, instructions v12) behind the same screens. It costs
+Live mode puts the evaluated agent (GPT-6.1 Sol, reasoning low, instructions v13) behind the same screens. It costs
 money, so it starts only with a budget for the whole server and the date you checked the model's prices, and it
 needs `OPENAI_API_KEY` in `.env`:
 
@@ -200,7 +200,7 @@ npm test --prefix frontend
 | `refund_agent/api/` and `frontend/` | The HTTP layer and the two screens |
 | `refund_agent/evaluation/` | Runner, evaluator, dialogue audit, final evaluation and its report |
 | `scenarios/` | The development scenarios and the held-out sets |
-| `prompts/` | The agent's instructions (the release uses `agent-v12.md`) and the simulated customer's |
+| `prompts/` | The agent's instructions (the release uses `agent-v13.md`) and the simulated customer's |
 | `docs/` | Product contract, policy, schema, state machine, plan, results, and the kit of a trial not yet run |
 | `Dockerfile`, `docker-compose.yml` | The demo application and the database |
 

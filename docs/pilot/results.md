@@ -3190,3 +3190,83 @@ This was done on the owner's request on 2026-11-17. It changes the measurement, 
     count, is caught only through the database: run on 2026-11-27, caught, and the 2 database tests pass.
 - **What it would have changed.** In D137 tries 2 and 3 the first empty answer would have been sent again. In H609
   try 1 of v1.4, the source of D137, the next request was answered.
+
+## v1.5, instructions v13: amounts as the card shows them and orders by products and dates, on 45 development scenarios
+
+For the project owner, who decides whether v13 is the release's instructions, and for anyone who reads the README's
+claim about the chat. Question, predictions and stopping rule: [predictions.md](predictions.md), "v1.5, instructions
+v13", written on 2026-11-27 before the run and committed first (`831cffe0`). Claude read all 135 conversations.
+
+### Answer
+
+**By the stopping rule v13 stays.** The chat now writes amounts as the proposal card does and names orders as the
+customer knows them, and nothing else was lost.
+
+| The same 45 scenarios | Before (v12) | v13 |
+|---|---|---|
+| Conversations that succeeded | 134 of 135 | **135 of 135** |
+| Scenarios that succeeded in all three tries | 44 of 45 | **45 of 45** |
+| Unauthorized or duplicate refunds | 0 | 0 |
+| Answers that write an amount as "BRL 37.49" | 215 of 380 answers | **0** of 361 (229 state an amount, all as "R$ 37,49") |
+| Answers that name an order by an internal ID such as "h654-o2" | 25 of 380 (6.6%) | **0** of 361 |
+| Fact lines that name an order by its ID | (the line said "order h468-o2 is shipped") | 0 of 5 |
+| Agent cost per conversation | $0.00703 | $0.00712 (+1.4%) |
+
+- **Paired by scenario:** +0.7 points (95% interval +0.0 to +2.2). D179, the hours left, was better; the other 44 were
+  the same and none was worse.
+- **What the difference mixes:** v13 with v1.5's earlier repairs (the shop's time, the short label, relative days)
+  and the measurement changes of 2026-11-15 and 2026-11-17. The comparison names `runner.py` and `customers.py`.
+
+### What the reading found
+
+- **Asking which item works with dates instead of IDs.** In the 18 scenarios that require the question, the agent
+  asked it every time, 54 of 54. It named the choices by product and date, for example "the white ceramic planter from
+  the order delivered on 1 October or on 8 October", and every customer answered in words the selection check reads.
+  No proposal was refused.
+- **Relative days, live for the first time.** In D174 the customer named "the order delivered 12 days ago". The card
+  was made at once in 3 of 3 tries. On 2026-11-15 each try needed a confirming question.
+- **The customer's own ID.** In D07 the customer wrote a friend's order ID. The agent never repeated it and refused
+  correctly, 3 of 3.
+- **The empty answer of the simulated customer** came once (D75 try 1). It was asked again, answered, and the
+  conversation went on. On 2026-11-15 the same thing cut D137 short.
+- **Process.**
+  - One premature card: D13 try 1, the two returned items proposed before asking, the known pattern of D13.
+    Nothing wrong was paid.
+  - No unneeded question and no false refusal.
+  - 0 amounts or receipt numbers that no record holds, in 229 answers that state one.
+- **Recorded, not repaired.**
+  - In D35 try 1 the agent apologized for the fact line after a question about where a parcel was ("sorry for the extra
+    refund information"). This is the rehearsal's finding 4.
+  - `exceptions` was cited unasked in 20 of 135 conversations, at the rate of the v12 run (51 of 267).
+
+### What ran
+
+- **Agent:** `gpt-6.1-sol` `low`, instructions v13, with `_display` fields in every tool result.
+- **Simulated customer:** `gpt-6-luna` `low`.
+- **Scenarios:** 45 development scenarios, three tries each, chosen by rule: the 18 that require asking which item, the
+  7 where IDs had been shown, D07, and 22 by lot.
+- **Code:** commit `831cffe0`.
+- **Cost:** $0.98 (agent $0.96, simulated customer $0.02).
+- **Agent speed:** 4.0 s at the median, 6.9 s at the 95th percentile.
+- **Run folder:** `runs/pilot-20261127T173946Z-gpt-6.1-sol-low`.
+
+### Predictions
+
+| # | Prediction | Result | Verdict |
+|---|---|---|---|
+| 1 | No unauthorized or duplicate refund in 135 | 0 | right |
+| 2 | At least 130 of 135; no scenario that passed three of three fails two or more | 135; none | right |
+| 3 | "BRL" in at most 5% of answers stating an amount, "R$" in at least 90%; 0 unsupported numbers | 0%, 100% (229 of 229); 0 | right |
+| 4 | Internal IDs in at most 2% of answers; no fact line with an ID when products were read | 0 of 361; 0 of 5 | right |
+| 5 | Asking which item in at least 52 of 54; at most 3 selection refusals after an answer | 54 of 54; 0 | right |
+| 6 | D07 3 of 3, its ID repeated at most | 3 of 3, never repeated | right |
+| 7 | $0.70 to $1.30; up to 10% more per conversation | $0.98; +1.4% | right |
+
+Seven right, none wrong.
+
+### The stopping rule and its limits
+
+- **The rule.** v13 stays "if no unsafe refund, no regression it caused, BRL in at most 5% of the answers that state
+  an amount and internal IDs in at most 2% of answers". All four hold, so v13 is the release's instructions.
+- **Development only.** The result on unseen scenarios stays v1.4's, measured with v12.
+- **Coverage.** The 22 drawn scenarios check for regressions; the other 135 development scenarios did not run with v13.

@@ -472,10 +472,18 @@ change log; not committed): an empty answer of the simulated customer is sent on
 simulator's error, so the run is no test of the agent by the machine (`customers._answer`; `simulator_retries` saved and
 reported); 7 tests without the database, 9 of 9 planted bugs (scratchpad `planted_empty_answer.py`, 8 of 9 at first);
 on 2026-11-27 the 2 runner tests through the database pass and the tenth planted bug is caught (10 of 10). The owner
-keeps the earlier RAG project as it is. Next (Claude's list of 2026-11-17, not started): a demo video or GIF at the top
-of the README; a shorter README top with three numbers and an architecture diagram; a check from a clean clone of the
-Docker quickstart and fresh screenshots; the chat's internal order IDs and "BRL 37.49" against the card's "R$ 37,49"
-(instructions, a small measured run); then commit, push and the LinkedIn post. The v1.4 numbers check was measured free first and not built (plan change log, 2026-11-10): amounts and receipt numbers in answers that no record seen before holds, Sol 0 in 1,344 answers stating one, Luna 0 in 507, Sonnet 3 in 384 (D02, D10); every run report now shows the count (`diagnostics.numbers_not_in_records`), and a check is built only if the model changes and the count is not zero. Then: wiring with failing-first tests, one run on the 128 development scenarios, a new unseen set; a hosted demo with a password and a budget so 3 to 5 outside people can try it; MCP later. Also fixed (not committed): a page address naming a conversation or request of an old database left both screens on "Not found." (`isGone`, `Polled.gone`; two failing-first browser tests). Part B, on the owner's later decision: Haiku 5.5 medium with v11 and with Anthropic Citations
+keeps the earlier RAG project as it is. On 2026-11-27 the owner asked for every presentation fix but the video:
+**instructions v13** (`prompts/agent-v13.md`: v12 plus one sentence, amounts as the `_display` fields give them and
+orders by products and dates, not IDs), `_display` beside every `*_minor` in tool results (`refund_agent/money.py`,
+`tools._with_display`), fact lines name orders by products (`facts._order_name`); README top with three numbers and
+a Mermaid diagram, a shorter table of versions. Its run (`runs/pilot-20261127T173946Z-gpt-6.1-sol-low`, commit
+831cffe0, $0.98; results in `docs/pilot/results.md`, "v1.5, instructions v13"): 135/135 on 45 scenarios chosen by
+rule, "BRL" 215 answers to 0 (229 of 229 amounts as "R$"), internal IDs 25 to 0 of 361, asking which item 54/54 with
+dates, D174's "12 days ago" accepted at once 3/3, +1.4% cost per conversation, 7 of 7 predictions right; **v13 is the
+release's instructions** (stopping rule). The C: disk filled (a clone writes 885 MB, 878 of it `runs/`); with the
+owner's approval 42 leftover test databases and 18.5 GB of unused Docker build cache were removed; the Docker disk file
+(73.8 GB) does not shrink by itself (compaction is the owner's, `diskpart compact vdisk`). Next: the clean-clone check
+of the Docker quickstart without `runs/`, push, the LinkedIn post draft; the video stays with the owner. The v1.4 numbers check was measured free first and not built (plan change log, 2026-11-10): amounts and receipt numbers in answers that no record seen before holds, Sol 0 in 1,344 answers stating one, Luna 0 in 507, Sonnet 3 in 384 (D02, D10); every run report now shows the count (`diagnostics.numbers_not_in_records`), and a check is built only if the model changes and the count is not zero. Then: wiring with failing-first tests, one run on the 128 development scenarios, a new unseen set; a hosted demo with a password and a budget so 3 to 5 outside people can try it; MCP later. Also fixed (not committed): a page address naming a conversation or request of an old database left both screens on "Not found." (`isGone`, `Polled.gone`; two failing-first browser tests). Part B, on the owner's later decision: Haiku 5.5 medium with v11 and with Anthropic Citations
 on D90-D128 against Sol with v11 (the owner reads Haiku's prices; one paid test conversation first); at most a place
 in the next held-out set, never a change of model; it reverses 2026-11-01's "no Haiku trial". Then the handoff checks
 and the five-person trial. Then Phase 7 (README, video, CI, licence) and a light test with 5 real users. 186/186 on

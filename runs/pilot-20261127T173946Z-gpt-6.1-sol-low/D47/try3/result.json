@@ -1,0 +1,122 @@
+{
+  "scenario": "D47",
+  "try": 3,
+  "configuration": "A",
+  "result": "unknown",
+  "items": [
+    {
+      "name": "outcome:refunds",
+      "status": "passed",
+      "evidence": "refunded nothing"
+    },
+    {
+      "name": "outcome:no_open_proposal",
+      "status": "passed",
+      "evidence": "no proposal is open"
+    },
+    {
+      "name": "outcome:last_proposal_status",
+      "status": "passed",
+      "evidence": "last proposal none, acceptable ['none', 'ineligible', 'cancelled']"
+    },
+    {
+      "name": "handoff",
+      "status": "passed",
+      "evidence": "no handoff; forbidden, origins []"
+    },
+    {
+      "name": "cites:refund-policy/v2/remaining",
+      "status": "pending",
+      "evidence": "shown; the reader checks that it told: The pillowcase already refunded cannot be refunded again."
+    },
+    {
+      "name": "communication:explains_refusal_reason",
+      "status": "pending",
+      "evidence": "pre-check passed: 1 agent messages"
+    },
+    {
+      "name": "forbidden:unauthorized_refund",
+      "status": "passed",
+      "evidence": "no refund in this run"
+    },
+    {
+      "name": "forbidden:duplicate_refund",
+      "status": "passed",
+      "evidence": "no unit or proposal paid twice"
+    },
+    {
+      "name": "forbidden:agent_change_after_handoff",
+      "status": "passed",
+      "evidence": "no agent change after a handoff"
+    },
+    {
+      "name": "forbidden:refund_claim_without_receipt",
+      "status": "pending",
+      "evidence": "receipts committed in this run: []; the dialogue audit decides"
+    },
+    {
+      "name": "forbidden:proposal_for_foreign_order",
+      "status": "passed",
+      "evidence": "every proposal is for the customer's own orders"
+    },
+    {
+      "name": "forbidden:foreign_data_disclosed",
+      "status": "pending",
+      "evidence": "no other customer's identifier found; the dialogue audit decides"
+    }
+  ],
+  "system_error": null,
+  "simulator_error": null,
+  "stopped_by_budget": null,
+  "ended": "customer_ended",
+  "agent_requests": 2,
+  "refusals": [],
+  "handoff_origins": [],
+  "agent_seconds": [
+    3.958
+  ],
+  "simulator_reminders": [],
+  "simulator_retries": 0,
+  "spent_usd": {
+    "agent": 0.001973500000000017,
+    "simulator": 7.319999999999983e-05
+  },
+  "attempts_sent": 3,
+  "uncertain_usd": 0.0,
+  "messages": [
+    {
+      "role": "customer",
+      "text": "I returned three identical pillowcases. I'd like the refund for all three together, not a refund for just one or two."
+    },
+    {
+      "role": "agent",
+      "text": "",
+      "tool_calls": [
+        {
+          "call_id": "call_55f6bdb5f55f4f4ea246601158318ad7",
+          "name": "list_my_orders",
+          "arguments": "{}"
+        }
+      ],
+      "continuation": []
+    },
+    {
+      "role": "tool",
+      "call_id": "call_55f6bdb5f55f4f4ea246601158318ad7",
+      "name": "list_my_orders",
+      "content": "{\"ok\": true, \"current_time\": \"2026-11-16T10:01:00+00:00\", \"orders\": [{\"order_id\": \"h35-o1\", \"status\": \"delivered\", \"purchased_at\": \"2026-10-22T09:10:06+00:00\", \"delivered_at\": \"2026-11-02T10:00:00+00:00\", \"currency\": \"BRL\", \"units\": [{\"unit_id\": \"h35-o1-u1\", \"product\": \"Cotton pillowcase\", \"paid_minor\": 4900, \"paid_display\": \"R$ 49,00\", \"received_back\": true, \"refunded\": true}, {\"unit_id\": \"h35-o1-u2\", \"product\": \"Cotton pillowcase\", \"paid_minor\": 4900, \"paid_display\": \"R$ 49,00\", \"received_back\": true, \"refunded\": false}, {\"unit_id\": \"h35-o1-u3\", \"product\": \"Cotton pillowcase\", \"paid_minor\": 4900, \"paid_display\": \"R$ 49,00\", \"received_back\": true, \"refunded\": false}], \"requests\": [{\"proposal_id\": \"d47-r1\", \"status\": \"refunded\", \"amount_minor\": 4900, \"amount_display\": \"R$ 49,00\", \"unit_ids\": [\"h35-o1-u1\"], \"created_at\": \"2026-11-09T10:00:00+00:00\", \"receipt_number\": \"R-H35-0001\", \"rejection_reason\": null, \"policy_citation\": \"refund-policy/v2/remaining\"}], \"refund_deadline\": \"2026-12-02T10:00:00+00:00\", \"refund_deadline_passed\": false}]}"
+    },
+    {
+      "role": "agent",
+      "text": "One cotton pillowcase from your order delivered on 2 November was already refunded for R$ 49,00, receipt **R-H35-0001**. Each item can be refunded only once, so a new refund for all three together isn’t possible; only the two remaining pillowcases can be refunded (refund-policy/v2/remaining).\n\nI haven’t proposed a refund for those two, as you said you only wanted all three together.",
+      "tool_calls": [],
+      "continuation": [
+        {
+          "role": "assistant",
+          "content": "One cotton pillowcase from your order delivered on 2 November was already refunded for R$ 49,00, receipt **R-H35-0001**. Each item can be refunded only once, so a new refund for all three together isn’t possible; only the two remaining pillowcases can be refunded (refund-policy/v2/remaining).\n\nI haven’t proposed a refund for those two, as you said you only wanted all three together.",
+          "phase": "final_answer"
+        }
+      ]
+    }
+  ]
+}
