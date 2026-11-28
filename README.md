@@ -20,7 +20,11 @@ service.
 > **Not yet shown.** No one outside the project has used it. The repairs made after the last unseen run are measured on
 > development scenarios only. Evidence by version is [below](#evidence-by-version).
 
-![The customer's chat with a refund proposal waiting for confirmation](docs/images/customer-proposal.png)
+**Demo, 40 seconds, recorded in live mode with GPT-6.1 Sol.** The staff console is on the left, the customer's chat on
+the right. A refund is confirmed by the customer, approved by staff and paid once; asked to refund the same item again,
+the agent refuses and names the same receipt.
+
+https://github.com/user-attachments/assets/073aae40-5def-4645-8a6a-9057a369d5ca
 
 ## How it works
 
