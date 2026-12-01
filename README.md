@@ -26,6 +26,12 @@ the agent refuses and names the same receipt.
 
 https://github.com/user-attachments/assets/073aae40-5def-4645-8a6a-9057a369d5ca
 
+**What happens if a response is lost?** The [approval retry test](tests/acceptance/test_http_chat.py#L90-L107)
+discards the first response and sends the staff decision again. The API returns HTTP 409. The test queries
+PostgreSQL and finds one approval and one refund with the original receipt number.
+The [execution retry test](tests/acceptance/test_first_refund.py#L51-L70) repeats the payment call after commit
+and checks for the same receipt, one refund operation and one ledger line.
+
 ## How it works
 
 ```mermaid
