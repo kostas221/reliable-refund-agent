@@ -2,15 +2,17 @@
 
 [![ci](https://github.com/kostas221/reliable-refund-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/kostas221/reliable-refund-agent/actions/workflows/ci.yml)
 
-A customer-support agent that handles refund requests for a fictional online shop and pays them into a test ledger,
-under one guarantee: **no refund is paid without the customer's confirmation and a staff member's approval of that
-exact proposal, and no refund is paid twice.** The project shows how to let a language model take an action with real
-consequences safely, and how to measure whether it does.
+A Python customer-support agent for a fictional shop. The LLM proposes a refund. The backend calculates the amount and requires customer confirmation and staff approval of the same proposal before recording a payment in a PostgreSQL test ledger.
+
+**What happens if the payment succeeds but the response is lost?** A retry with the same idempotency key must leave a single payment in the ledger. The project tests this behavior separately from whether the agent completes the conversation.
+
+[LangGraph workflow](refund_agent/agent/graph.py) · [FastAPI application](refund_agent/api/app.py) · [Refund logic](refund_agent/refunds.py) · [Held-out results](docs/held-out-v1.4/results.md)
 
 | | |
 |---|---|
-| **Unseen scenarios**: 52, written by another model and frozen before the run, three tries each | **154 of 156** conversations succeeded (98.7%; 95% interval 96.8% to 100%) |
-| **Refunds paid without authorization, or twice** | **0**, in 1,149 conversations on five held-out sets and in every development run |
+| **v1.4 held-out evaluation** · 52 scenarios written by another model and frozen before the run, three tries each | **154 of 156** conversations succeeded (98.7%; 95% interval 96.8% to 100%) |
+| **Repeatability (v1.4)** | 50 of 52 scenarios succeeded on all three attempts |
+| **Unauthorized or duplicate refunds (v1.4)** | 0 observed in 312 simulated conversations across two configurations |
 | **Automated tests** | about 5,200, on a real PostgreSQL database, on every push |
 
 It runs on your own computer: a chat screen for the customer, a console for the staff member, a backend with a
