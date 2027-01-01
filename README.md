@@ -86,7 +86,7 @@ npm test --prefix frontend
 - `refund_agent/refunds.py` — Domain state machine: propose, confirm, decide, execute, cancel, hand off
 - `refund_agent/agent/` — LangGraph workflow, restricted tool definitions, model adapters, budget guard
 - `refund_agent/api/` & `frontend/` — FastAPI HTTP endpoints, customer chat UI, and staff approval console
-- `refund_agent/evaluation/` & `scenarios/` — τ-bench-inspired multi-try runner, DB-state evaluator, and frozen held-out sets
+- `refund_agent/evaluation/` & `scenarios/` — τ-bench-inspired multi-try runner, DB-state evaluator, and frozen held-out sets (historical raw traces archived in [`runs/README.md`](runs/README.md))
 
 ## Known limitations
 
