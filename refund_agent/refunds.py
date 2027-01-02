@@ -1904,6 +1904,25 @@ def _commit_refund(x: _Execution) -> dict:
                 "payment": p["payment_id"],
             },
         )
+    # Transactional outbox (migration 0012): queued atomically with the ledger commit so an external payment
+    # gateway dispatch can never be lost or duplicated across crashes.
+    x.conn.execute(
+        text(
+            "INSERT INTO payment_outbox "
+            "(id, operation_id, proposal_id, idempotency_key, payment_id, amount_minor, currency, created_at) "
+            "VALUES (:id, :operation, :proposal, :key, :payment, :amount, :currency, :now)"
+        ),
+        {
+            "id": _new_id("out"),
+            "operation": operation_id,
+            "proposal": p["id"],
+            "key": f"payout-{operation_id}",
+            "payment": p["payment_id"],
+            "amount": p["amount_minor"],
+            "currency": p["currency"],
+            "now": x.now,
+        },
+    )
     _set_status(x.conn, p["id"], Status.REFUNDED, None)
     _audit(
         x.conn,

@@ -89,6 +89,16 @@ def test_every_fixture_loads_under_all_constraints(db, scenario_id):
         ("UPDATE rate_limits SET bucket = 'other'", "permission denied"),
         ("UPDATE rate_limits SET key = 'other'", "permission denied"),
         ("UPDATE rate_limits SET window_start = 0", "permission denied"),
+        # Two-phase payment outbox & webhook log: committed financial fields & webhook history stay locked.
+        ("UPDATE refund_operations SET idempotency_key = 'x'", "permission denied"),
+        ("UPDATE refund_operations SET payment_id = 'x'", "permission denied"),
+        ("DELETE FROM refund_operations", "permission denied"),
+        ("DELETE FROM payment_outbox", "permission denied"),
+        ("UPDATE payment_outbox SET amount_minor = 1", "permission denied"),
+        ("UPDATE payment_outbox SET idempotency_key = 'x'", "permission denied"),
+        ("UPDATE payment_outbox SET payment_id = 'x'", "permission denied"),
+        ("DELETE FROM payment_webhook_events", "permission denied"),
+        ("UPDATE payment_webhook_events SET outcome = 'applied'", "permission denied"),
         # A rejection carries its reason for the customer and an approval none; neither changes afterwards.
         (
             "INSERT INTO staff_decisions (id, proposal_id, staff_id, decision, content_hash, decided_at) "

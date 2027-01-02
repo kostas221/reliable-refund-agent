@@ -61,7 +61,19 @@ def test_every_change_except_signing_in_needs_the_csrf_header():
         if method not in CHANGES or (path, method) == ("/api/session", "post"):
             continue
         headers = {p["name"].lower() for p in operation.get("parameters", []) if p["in"] == "header"}
+        if (path, method) == ("/api/webhooks/payments", "post"):
+            # Server-to-server payment webhooks authenticate via HMAC-SHA256 signature, never browser cookies/CSRF.
+            assert "x-payment-signature" in headers, (method, path)
+            continue
         assert "x-csrf-token" in headers, (method, path)
+
+
+def test_payment_webhook_door_fails_closed_when_unconfigured():
+    from fastapi.testclient import TestClient
+
+    client = TestClient(APP, base_url="https://testserver")
+    resp = client.post("/api/webhooks/payments", content=b"{}")
+    assert resp.status_code == 503
 
 
 def test_the_server_refuses_an_agent_in_the_lab_configuration():

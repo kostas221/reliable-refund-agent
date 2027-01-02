@@ -39,6 +39,7 @@ flowchart LR
 - **Out-of-band confirmation & single-use staff approval:** Typing *"yes"* in chat grants nothing; the customer confirms via a UI button bound to the proposal ID, and staff approve the backend-computed figures in a separate console. Database unique constraints prevent refunding any item unit twice under concurrent races.
 - **Idempotent retries across crashes:** Every execution carries an idempotency key; retrying after a dropped connection or server restart returns HTTP 409 / the stored receipt with a single ledger entry.
 - **Multi-instance PostgreSQL hardening (v1.5):** Per-conversation turns serialize via PostgreSQL advisory locks, background notice delivery leases rows atomically with `FOR UPDATE SKIP LOCKED` + lease expiry, live USD spend caps reserve worst-case cost atomically in PostgreSQL (`model_spend_reservations`), and sign-in/chat doors enforce PostgreSQL fixed-window rate limits against Argon2 CPU DoS and Denial-of-Wallet.
+- **Two-phase payment reconciliation (Transactional Outbox + Signed Webhooks):** Committing a refund writes a `payment_outbox` row inside the same PostgreSQL transaction (`refund_agent/payments.py`), dispatched via `FOR UPDATE SKIP LOCKED` with deterministic `Idempotency-Key` retries (`SimulatedPaymentGateway` or Stripe Test Mode `StripePaymentGateway`) and reconciled through HMAC-SHA256 signed, replay-protected `POST /api/webhooks/payments`.
 
 ![Staff console displaying backend-verified figures separately from unverified assistant text](docs/images/staff-approval.png)
 
@@ -84,7 +85,7 @@ npm test --prefix frontend
 
 ## Project layout
 
-- `refund_agent/refunds.py` — Domain state machine: propose, confirm, decide, execute, cancel, hand off
+- `refund_agent/refunds.py` & `refund_agent/payments.py` — Domain state machine (propose, confirm, decide, execute, cancel, hand off) + transactional `payment_outbox`, Stripe/simulated gateways, and HMAC-signed webhook reconciliation
 - `refund_agent/agent/` & `config/model_prices.toml` — LangGraph workflow (PostgreSQL advisory turn locks), `SKIP LOCKED` notice leasing, restricted tool definitions, model adapters, externalized model pricing, and DB-backed atomic budget guard
 - `refund_agent/api/` & `frontend/` — FastAPI HTTP endpoints with PostgreSQL rate limiting, customer chat UI, and staff approval console
 - `refund_agent/evaluation/` & `scenarios/` — τ-bench-inspired multi-try runner, DB-state evaluator, and frozen held-out sets (historical raw traces archived in [`runs/README.md`](runs/README.md))

@@ -21,6 +21,7 @@ message stays stored.
 
 # No `from __future__ import annotations` here: FastAPI reads the parameter types of the routes, and the session
 # dependencies are defined inside create_app, where string annotations could not be resolved.
+import json
 import logging
 import threading
 from collections.abc import AsyncIterator, Callable
@@ -35,7 +36,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine, text
 
-from refund_agent import reads
+from refund_agent import payments, reads
 from refund_agent.agent import notices
 from refund_agent.agent.costs import Budget, BudgetExceeded
 from refund_agent.agent.graph import Agent, AgentBusy, AgentLoopError
@@ -48,6 +49,7 @@ Clock = Callable[[], datetime]
 
 # A refused check becomes this status; any other check is a conflict with the current state (409).
 STATUS_OF_CHECK = {"actor_owns": 404, "staff_role": 403, "valid_values": 422}
+MAX_WEBHOOK_BYTES = 65_536
 
 
 class _Body(BaseModel):
@@ -101,6 +103,9 @@ def create_app(
     deliver_every_s: float | None = None,
     budget: Budget | None = None,
     rate_limits: rate_limit.RateLimits | None = rate_limit.DEFAULT_RATE_LIMITS,
+    payment_gateway: payments.PaymentGateway | None = None,
+    payment_webhook_secret: str | None = None,
+    webhook_tolerance_s: int = payments.DEFAULT_WEBHOOK_TOLERANCE_S,
 ) -> FastAPI:
     """engine: the refund_app role. clock: the business time given to the services. wall_clock: real time, for
     sessions. secure_cookies: False only for a local demo over plain HTTP. agent: the agent behind the chat door,
@@ -124,14 +129,26 @@ def create_app(
         except Exception:
             log.exception("pending notices could not be delivered; they are tried again later")
 
+    def dispatch_payments() -> None:
+        """Send pending payment_outbox rows to the configured payment gateway."""
+        if payment_gateway is None:
+            return
+        try:
+            payments.dispatch_outbox(engine, payment_gateway, clock)
+        except Exception:
+            log.exception("pending payment outbox entries could not be dispatched; they are tried again later")
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         stop = threading.Event()
-        if agent is not None and deliver_every_s:
+        if (agent is not None or payment_gateway is not None) and deliver_every_s:
 
             def loop() -> None:
                 while True:
-                    deliver()
+                    if agent is not None:
+                        deliver()
+                    if payment_gateway is not None:
+                        dispatch_payments()
                     if stop.wait(deliver_every_s):
                         return
 
@@ -210,7 +227,7 @@ def create_app(
         return {
             "agent": kind,
             "model": name if kind == "model" else None,
-            "payments": "simulated",
+            "payments": payment_gateway.mode_name if payment_gateway is not None else "simulated",
             "budget": None
             if budget is None
             else {
@@ -417,5 +434,47 @@ def create_app(
     def take_over(conversation_id: str, user: Changing) -> dict:
         reason = "a staff member took over"
         return {"handoff_id": hand_off(engine, staff(user), conversation_id, reason, clock())}
+
+    # Server-to-server payment webhook reconciliation (HMAC-SHA256 signed, fail-closed, idempotent)
+
+    @app.post("/api/webhooks/payments")
+    async def payment_webhook(
+        request: Request,
+        x_payment_signature: Annotated[str | None, Header()] = None,
+    ) -> dict:
+        if not payment_webhook_secret:
+            raise HTTPException(503, "payment webhooks are not configured")
+        now = wall_clock()
+        if rate_limits is not None:
+            rate_limit.check(
+                engine,
+                bucket="webhook_ip",
+                key=rate_limit.client_ip(request),
+                max_hits=rate_limits.webhook_per_ip,
+                window_s=rate_limits.window_s,
+                now=now,
+                detail="too many webhook requests; please retry later",
+            )
+        raw = await request.body()
+        if len(raw) > MAX_WEBHOOK_BYTES:
+            raise HTTPException(413, "webhook payload too large")
+        try:
+            payments.verify_webhook_signature(
+                raw,
+                x_payment_signature,
+                payment_webhook_secret,
+                now=now,
+                tolerance_s=webhook_tolerance_s,
+            )
+        except payments.WebhookSignatureError as err:
+            raise HTTPException(401, str(err)) from err
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as err:
+            raise HTTPException(422, "webhook payload must be valid UTF-8 JSON") from err
+        try:
+            return payments.reconcile_webhook(engine, payload, clock())
+        except payments.WebhookPayloadError as err:
+            raise HTTPException(422, str(err)) from err
 
     return app

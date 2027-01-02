@@ -22,6 +22,7 @@ RUN_FILES = (
     "refund_agent/agent/*.py",
     "refund_agent/evaluation/*.py",
     "refund_agent/refunds.py",
+    "refund_agent/payments.py",
     "refund_agent/eligibility.py",
     "refund_agent/states.py",
     "refund_agent/reads.py",

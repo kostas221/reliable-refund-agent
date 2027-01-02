@@ -20,11 +20,12 @@ from sqlalchemy import Engine, text
 
 @dataclass(frozen=True)
 class RateLimits:
-    """Fixed-window ceilings applied to the HTTP sign-in and customer chat doors."""
+    """Fixed-window ceilings applied to the HTTP sign-in, customer chat, and payment webhook doors."""
 
     sign_in_per_ip: int = 30
     sign_in_per_email: int = 10
     chat_per_customer: int = 20
+    webhook_per_ip: int = 120
     window_s: int = 60
 
 
