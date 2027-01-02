@@ -296,10 +296,11 @@ def test_chat_rate_limit_blocks_denial_of_wallet_before_calling_model(db):
         limits = RateLimits(sign_in_per_ip=30, sign_in_per_email=10, chat_per_customer=2, window_s=60)
         app = create_app(engine, POLICY, Clock(scenario.now), wall_clock=wall, agent=agent, rate_limits=limits)
 
+        emails = {c.id: c.email for c in scenario.fixture.customers}
         gabi = Browser(app)
         hugo = Browser(app)
-        assert gabi.sign_in("gabi.santos@example.test", PASSWORD).status_code == 200
-        assert hugo.sign_in("hugo.alves@example.test", PASSWORD).status_code == 200
+        assert gabi.sign_in(emails["d07-gabi"], PASSWORD).status_code == 200
+        assert hugo.sign_in(emails["d07-hugo"], PASSWORD).status_code == 200
 
         gabi_conv = gabi.post("/api/conversations").json()["conversation_id"]
         hugo_conv = hugo.post("/api/conversations").json()["conversation_id"]

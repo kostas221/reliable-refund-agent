@@ -100,14 +100,23 @@ class DatabaseBudget(Budget):
         self.last_stop: str | None = None
         self.record = None
         self._lock = threading.Lock()
-        self._local = threading.local()
+        self._pending: list[tuple[int, str, float]] = []
 
-    def _pending_stack(self) -> list[tuple[str, float]]:
-        stack = getattr(self._local, "pending", None)
-        if stack is None:
-            stack = []
-            self._local.pending = stack
-        return stack
+    def _pop_reservation(self, reserved: float | None) -> str | None:
+        """Pop the matching in-flight reservation ID for settle(), preferring the current thread."""
+        if reserved is None:
+            return None
+        tid = threading.get_ident()
+        with self._lock:
+            for match in (
+                lambda item: item[0] == tid and item[2] == reserved,
+                lambda item: item[2] == reserved,
+                lambda item: item[0] == tid,
+            ):
+                for idx in range(len(self._pending) - 1, -1, -1):
+                    if match(self._pending[idx]):
+                        return self._pending.pop(idx)[1]
+            return self._pending.pop()[1] if self._pending else None
 
     def _totals(self, conn, now: datetime) -> tuple[Decimal, Decimal, Decimal]:
         row = (
@@ -194,7 +203,7 @@ class DatabaseBudget(Budget):
             )
         with self._lock:
             self.last_stop = None
-        self._pending_stack().append((res_id, worst_case_usd))
+            self._pending.append((threading.get_ident(), res_id, worst_case_usd))
         return res_id
 
     def settle(
@@ -207,16 +216,12 @@ class DatabaseBudget(Budget):
         reservation_id: str | None = None,
     ) -> None:
         """Atomically mark the in-flight reservation settled and append the billed attempt to model_spend."""
-        res_id = reservation_id
-        if res_id is None and reserved is not None:
-            stack = self._pending_stack()
-            for idx in range(len(stack) - 1, -1, -1):
-                if stack[idx][1] == reserved:
-                    res_id, _ = stack.pop(idx)
-                    break
-            else:
-                if stack:
-                    res_id, _ = stack.pop()
+        if reservation_id is not None:
+            res_id: str | None = reservation_id
+            with self._lock:
+                self._pending = [item for item in self._pending if item[1] != reservation_id]
+        else:
+            res_id = self._pop_reservation(reserved)
         if reserved is not None and usd > reserved:
             with self._lock:
                 self.overrun = f"an attempt cost ${usd:.6f}, more than the ${reserved:.6f} reserved for it"
