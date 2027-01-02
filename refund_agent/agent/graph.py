@@ -26,10 +26,11 @@ with an ID made from its place in the conversation, so writing it again after a 
 
 from __future__ import annotations
 
+import hashlib
 import json
-import threading
+import struct
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import asdict
 from datetime import datetime
 from operator import add
@@ -40,6 +41,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
 from sqlalchemy import Engine, text
+from sqlalchemy.exc import DBAPIError
 
 from refund_agent.agent.checker import CitationCheck
 from refund_agent.agent.facts import fact_line
@@ -60,7 +62,13 @@ class AgentLoopError(Exception):
 
 
 class AgentBusy(Exception):
-    """The agent is still answering in this conversation; one run at a time per conversation, in this process."""
+    """The agent is still answering in this conversation; one run at a time per conversation, across all workers."""
+
+
+def _turn_lock_key(conversation_id: str) -> int:
+    """Deterministic signed 64-bit PostgreSQL advisory lock key for one conversation."""
+    digest = hashlib.blake2b(f"refund_agent:turn:{conversation_id}".encode(), digest_size=8).digest()
+    return struct.unpack(">q", digest)[0]
 
 
 class Agent:
@@ -76,16 +84,16 @@ class Agent:
         configuration: Configuration = "A",
         max_steps: int = 12,
         citation_check: CitationCheck | None = None,
+        lock_timeout_s: float = 60.0,
     ) -> None:
         """engine: the refund_app role. configuration "C" only in the isolated evaluation harness. citation_check:
-        off unless given (plan change log, 2026-11-11)."""
+        off unless given (plan change log, 2026-11-11). lock_timeout_s: how long wait=True waits on PostgreSQL."""
         self.engine, self.policy, self.model, self.clock = engine, policy, model, clock
         self.instructions = instructions or load_instructions(policy=policy)
         self.configuration, self.max_steps = configuration, max_steps
         self.citation_check = citation_check
+        self.lock_timeout_s = lock_timeout_s
         self.tools = tool_definitions()
-        self._locks: dict[str, threading.Lock] = {}
-        self._locks_guard = threading.Lock()
         graph = StateGraph(State)
         graph.add_node("agent", self._agent)
         graph.add_node("tools", self._tools)
@@ -235,14 +243,39 @@ class Agent:
 
     @contextmanager
     def _turn(self, conversation_id: str, *, wait: bool) -> Iterator[None]:
-        with self._locks_guard:
-            lock = self._locks.setdefault(conversation_id, threading.Lock())
-        if not (lock.acquire(timeout=60) if wait else lock.acquire(blocking=False)):
-            raise AgentBusy(f"the agent is still answering in {conversation_id}")
+        """Serialize turns per conversation across threads and worker instances using PostgreSQL advisory locks.
+
+        The lock sits on a dedicated AUTOCOMMIT connection so no snapshot or idle transaction is held during LLM calls,
+        and PostgreSQL automatically releases the lock if the worker crashes or disconnects.
+        """
+        key = _turn_lock_key(conversation_id)
+        conn = self.engine.connect().execution_options(isolation_level="AUTOCOMMIT")
+        acquired = False
         try:
+            if wait:
+                timeout_ms = max(1, int(self.lock_timeout_s * 1000))
+                conn.execute(text(f"SET lock_timeout = '{timeout_ms}ms'"))
+                try:
+                    conn.execute(text("SELECT pg_advisory_lock(:key)"), {"key": key})
+                    acquired = True
+                except DBAPIError as error:
+                    if getattr(error.orig, "sqlstate", None) == "55P03":
+                        raise AgentBusy(f"the agent is still answering in {conversation_id}") from error
+                    raise
+                finally:
+                    with suppress(Exception):
+                        conn.execute(text("RESET lock_timeout"))
+            else:
+                acquired = bool(conn.execute(text("SELECT pg_try_advisory_lock(:key)"), {"key": key}).scalar_one())
+                if not acquired:
+                    raise AgentBusy(f"the agent is still answering in {conversation_id}")
             yield
         finally:
-            lock.release()
+            if acquired:
+                with suppress(Exception):
+                    conn.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": key})
+            with suppress(Exception):
+                conn.close()
 
     def _run(self, conversation_id: str, start: dict | None) -> list[dict]:
         config = self._config(conversation_id)

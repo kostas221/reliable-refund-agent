@@ -40,7 +40,7 @@ from refund_agent.agent import notices
 from refund_agent.agent.costs import Budget, BudgetExceeded
 from refund_agent.agent.graph import Agent, AgentBusy, AgentLoopError
 from refund_agent.agent.model import ModelError
-from refund_agent.api import auth
+from refund_agent.api import auth, rate_limit
 from refund_agent.policy import Policy
 from refund_agent.refunds import Actor, Refused, cancel, confirm, decide, hand_off, open_conversation, take_handoff
 
@@ -100,6 +100,7 @@ def create_app(
     agent: Agent | None = None,
     deliver_every_s: float | None = None,
     budget: Budget | None = None,
+    rate_limits: rate_limit.RateLimits | None = rate_limit.DEFAULT_RATE_LIMITS,
 ) -> FastAPI:
     """engine: the refund_app role. clock: the business time given to the services. wall_clock: real time, for
     sessions. secure_cookies: False only for a local demo over plain HTTP. agent: the agent behind the chat door,
@@ -140,7 +141,7 @@ def create_app(
 
     app = FastAPI(
         title="Reliable Refund Agent",
-        version="0.0.1",
+        version="1.5.0",
         summary="Customer screen and staff console. Refunds are proposed and executed only by the agent.",
         lifespan=lifespan,
     )
@@ -222,8 +223,28 @@ def create_app(
         }
 
     @app.post("/api/session")
-    def sign_in(body: SignInBody, response: Response) -> dict:
-        signed = auth.sign_in(engine, body.email, body.password, wall_clock())
+    def sign_in(body: SignInBody, request: Request, response: Response) -> dict:
+        now = wall_clock()
+        if rate_limits is not None:
+            rate_limit.check(
+                engine,
+                bucket="sign_in_ip",
+                key=rate_limit.client_ip(request),
+                max_hits=rate_limits.sign_in_per_ip,
+                window_s=rate_limits.window_s,
+                now=now,
+                detail="too many sign-in attempts; please wait and try again",
+            )
+            rate_limit.check(
+                engine,
+                bucket="sign_in_email",
+                key=rate_limit.key_hash(body.email),
+                max_hits=rate_limits.sign_in_per_email,
+                window_s=rate_limits.window_s,
+                now=now,
+                detail="too many sign-in attempts; please wait and try again",
+            )
+        signed = auth.sign_in(engine, body.email, body.password, now)
         if signed is None:
             raise HTTPException(401, "wrong email or password")
         token, user = signed
@@ -322,6 +343,16 @@ def create_app(
             raise _not_found()
         if agent is None:
             raise HTTPException(503, "the agent is not running")
+        if rate_limits is not None:
+            rate_limit.check(
+                engine,
+                bucket="chat_customer",
+                key=actor.user_id,
+                max_hits=rate_limits.chat_per_customer,
+                window_s=rate_limits.window_s,
+                now=wall_clock(),
+                detail="too many messages; please wait a moment before sending another",
+            )
         try:
             added = agent.receive(conversation_id, body.text)
         except AgentBusy as busy:

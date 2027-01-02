@@ -71,6 +71,24 @@ def test_every_fixture_loads_under_all_constraints(db, scenario_id):
         ("DELETE FROM model_spend", "permission denied"),
         ("UPDATE model_spend SET usd = 0", "permission denied"),
         ("INSERT INTO model_spend (id, at, role, usd, uncertain) VALUES ('x', now(), 'agent', -1, false)", "usd"),
+        # In-flight budget reservations: added and settled once, never deleted or altered in amount/expiry.
+        ("DELETE FROM model_spend_reservations", "permission denied"),
+        ("UPDATE model_spend_reservations SET worst_case_usd = 0", "permission denied"),
+        ("UPDATE model_spend_reservations SET expires_at = now()", "permission denied"),
+        (
+            "INSERT INTO model_spend_reservations (id, created_at, expires_at, worst_case_usd) "
+            "VALUES ('r1', now(), now() + interval '1 minute', -0.01)",
+            "worst_case_usd",
+        ),
+        (
+            "INSERT INTO model_spend_reservations (id, created_at, expires_at, worst_case_usd) "
+            "VALUES ('r2', now(), now(), 0.1)",
+            "expires_at",
+        ),
+        # Rate limits: hits can increment and expired windows prune, but bucket/key/window identity cannot be rewritten.
+        ("UPDATE rate_limits SET bucket = 'other'", "permission denied"),
+        ("UPDATE rate_limits SET key = 'other'", "permission denied"),
+        ("UPDATE rate_limits SET window_start = 0", "permission denied"),
         # A rejection carries its reason for the customer and an approval none; neither changes afterwards.
         (
             "INSERT INTO staff_decisions (id, proposal_id, staff_id, decision, content_hash, decided_at) "

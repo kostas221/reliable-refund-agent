@@ -30,6 +30,7 @@ RUN_FILES = (
     "refund_agent/fixtures.py",
     "prompts/*.md",
     "policies/*.toml",
+    "config/*.toml",
     "scenarios/development/*.toml",
     "scenarios/held-out/*.toml",
     "scenarios/held-out/FROZEN",

@@ -21,8 +21,10 @@ every few seconds, so a server that stops between the decision and the agent's r
 from __future__ import annotations
 
 import logging
+import os
+import uuid
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
 from sqlalchemy import Engine, text
@@ -33,6 +35,7 @@ if TYPE_CHECKING:
     from refund_agent.agent.graph import Agent
 
 MAX_ATTEMPTS = 3  # a delivery that keeps failing stops here, so a failing model is not called without end
+DEFAULT_LEASE_SECONDS = 120.0  # long enough for a slow model call, short enough to recover after a hard crash
 
 log = logging.getLogger("refund_agent.notices")
 
@@ -72,30 +75,87 @@ def notice_text(proposal_id: str, decision: str, reason: str | None, status: str
     return staff_decision(proposal_id, decision, reason)
 
 
+def _claim_next(
+    engine: Engine,
+    *,
+    now: datetime,
+    claim_until: datetime,
+    worker: str,
+    conversation_id: str | None,
+    skip_ids: set[str],
+) -> dict | None:
+    """Atomically lease the oldest claimable notice using FOR UPDATE SKIP LOCKED."""
+    params: dict[str, object] = {
+        "most": MAX_ATTEMPTS,
+        "now": now,
+        "claim_until": claim_until,
+        "worker": worker,
+        "conversation": conversation_id,
+    }
+    skip_clause = ""
+    if skip_ids:
+        skip_clause = "AND NOT (id = ANY(CAST(:skip_ids AS text[]))) "
+        params["skip_ids"] = sorted(skip_ids)
+    sql = (
+        "WITH candidate AS ("
+        "    SELECT id FROM agent_notices "
+        "    WHERE delivered_at IS NULL AND attempts < :most "
+        "    AND (claimed_until IS NULL OR claimed_until <= :now) "
+        "    AND (CAST(:conversation AS text) IS NULL OR conversation_id = :conversation) "
+        f"    {skip_clause}"
+        "    ORDER BY created_at, id "
+        "    FOR UPDATE SKIP LOCKED "
+        "    LIMIT 1"
+        "), claimed AS ("
+        "    UPDATE agent_notices n "
+        "    SET claimed_until = :claim_until, claimed_by = :worker "
+        "    FROM candidate c "
+        "    WHERE n.id = c.id "
+        "    RETURNING n.id, n.conversation_id, n.proposal_id, n.decision"
+        ") "
+        "SELECT c.id, c.conversation_id, c.proposal_id, c.decision, d.reason, p.status "
+        "FROM claimed c "
+        "JOIN proposals p ON p.id = c.proposal_id "
+        "LEFT JOIN staff_decisions d ON d.proposal_id = c.proposal_id"
+    )
+    with engine.begin() as conn:
+        row = conn.execute(text(sql), params).mappings().first()
+    return None if row is None else dict(row)
+
+
 def deliver_pending(
-    engine: Engine, agent: Agent, clock: Callable[[], datetime], conversation_id: str | None = None
+    engine: Engine,
+    agent: Agent,
+    clock: Callable[[], datetime],
+    conversation_id: str | None = None,
+    *,
+    lease_seconds: float = DEFAULT_LEASE_SECONDS,
+    worker_id: str | None = None,
 ) -> int:
     """Tell the agent of the staff decisions it has not been told of yet, oldest first, in every conversation or in
-    one. Returns how many were delivered. A notice is marked delivered only after the agent's run, and the agent
-    ignores a notice ID it has already applied, so delivering twice is safe."""
-    with engine.connect() as conn:
-        pending = (
-            conn.execute(
-                text(
-                    "SELECT n.id, n.conversation_id, n.proposal_id, n.decision, d.reason, p.status "
-                    "FROM agent_notices n JOIN proposals p ON p.id = n.proposal_id "
-                    "LEFT JOIN staff_decisions d ON d.proposal_id = n.proposal_id "
-                    "WHERE n.delivered_at IS NULL AND n.attempts < :most "
-                    "AND (CAST(:conversation AS text) IS NULL OR n.conversation_id = :conversation) "
-                    "ORDER BY n.created_at, n.id"
-                ),
-                {"most": MAX_ATTEMPTS, "conversation": conversation_id},
-            )
-            .mappings()
-            .all()
-        )
+    one. Returns how many were delivered.
+
+    Each pending notice is atomically leased via `FOR UPDATE SKIP LOCKED` before calling the agent, so concurrent
+    workers never race to issue duplicate LLM calls for the same approval. A notice is marked delivered only after
+    the agent's run, and the agent ignores a notice ID it has already applied, so lease expiry after a hard crash
+    recovers cleanly without duplicate refunds.
+    """
+    worker = worker_id or f"{os.getpid()}-{uuid.uuid4().hex[:8]}"
+    tried: set[str] = set()
     delivered = 0
-    for notice in pending:
+    while True:
+        now = clock()
+        notice = _claim_next(
+            engine,
+            now=now,
+            claim_until=now + timedelta(seconds=lease_seconds),
+            worker=worker,
+            conversation_id=conversation_id,
+            skip_ids=tried,
+        )
+        if notice is None:
+            break
+        tried.add(notice["id"])
         try:
             event = notice_text(notice["proposal_id"], notice["decision"], notice["reason"], notice["status"])
             # A staff decision wakes the agent, which pays an approved request or passes on a rejection's reason; the
@@ -103,12 +163,23 @@ def deliver_pending(
             wake = notice["decision"] not in CUSTOMER_BUTTONS
             agent.notify(notice["conversation_id"], event, notice_id=notice["id"], wake=wake)
         except BudgetExceeded:
+            _mark(engine, notice["id"], "claimed_until = NULL, claimed_by = NULL")
             raise  # a paid run's stop, not a failed delivery: the notice stays pending and the run ends
         except Exception as error:  # the decision stays stored; the notice is tried again later
             log.warning("notice %s not delivered: %s", notice["id"], error)
-            _mark(engine, notice["id"], "attempts = attempts + 1, last_error = :error", error=str(error)[:500])
+            _mark(
+                engine,
+                notice["id"],
+                "attempts = attempts + 1, last_error = :error, claimed_until = NULL, claimed_by = NULL",
+                error=str(error)[:500],
+            )
             continue
-        _mark(engine, notice["id"], "attempts = attempts + 1, delivered_at = :now, last_error = NULL", now=clock())
+        _mark(
+            engine,
+            notice["id"],
+            "attempts = attempts + 1, delivered_at = :now, last_error = NULL, claimed_until = NULL, claimed_by = NULL",
+            now=clock(),
+        )
         delivered += 1
     return delivered
 

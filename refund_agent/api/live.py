@@ -1,39 +1,48 @@
-"""The live-model mode of the local server: what a paid session may spend, and how it stops (closing plan of
-2026-10-31, section 3; outside critique of 2026-11-01).
+"""The live-model mode of the server: what a paid session may spend, and how it stops (closing plan of
+2026-10-31, section 3; outside critique of 2026-11-01; hardened for multi-instance PostgreSQL in v1.5).
 
 For the project owner, who starts every paid session, and for anyone checking what one can spend. The default server
 plays a fixed script and needs no key (mock mode). Started with --live, it serves the evaluated agent instead: the
 same backend, tools, approvals and database, with the model behind OpenAIResponses.
 
-- One budget for the whole server. The calls a customer's message starts and the calls a staff decision starts from
-  the background draw on one Budget, whose lock holds each attempt's worst case until the attempt is settled, so two
-  calls in flight cannot pass the limit together.
-- What was spent is kept in the database. Each settled attempt is a row of model_spend (migration 0010). A server
-  started again on the same database (--keep) adds the rows up first, so a restart never resets the count; a new
-  database starts from zero, and the server says which when it starts.
+- One shared budget across every worker/replica. Each attempt atomically reserves its worst-case cost in PostgreSQL
+  (`model_spend_reservations`, migration 0011) under a transaction-scoped advisory lock (`pg_advisory_xact_lock`),
+  checking `sum(model_spend) + sum(active reservations) + worst_case <= limit_usd`. Two replicas racing for the last
+  room cannot slip past the cap together.
+- Atomic settle. When an attempt ends, its reservation is marked `settled_at` and its actual cost is inserted into
+  `model_spend` (migration 0010) in the same ACID transaction — no gap and no double-count. If a worker crashes hard
+  mid-request, its reservation expires automatically after `reservation_ttl_s`.
 - A stop is a pause. When the budget or the provider's credit stops a call, nothing stored is lost: the customer's
   message, the proposal cards and every staff decision stay as they are, and the screens say the agent is paused.
-  The owner resumes by starting the server again on the same database with a larger budget (or after adding
-  credit): pending staff decisions are delivered when it starts, and a run the stop cut short is finished at the
-  customer's next message.
 """
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import struct
+import threading
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 from sqlalchemy import Engine, text
 
-from refund_agent.agent.costs import Budget
+from refund_agent.agent.costs import Budget, BudgetExceeded
 from refund_agent.agent.notices import MAX_ATTEMPTS
 
 log = logging.getLogger("refund_agent.live")
 
 # The most one paid session may be given: the pilot's limit (plan section 12).
 MOST_USD = 5.0
+DEFAULT_RESERVATION_TTL_S = 180.0
+# Fixed domain-separated 64-bit advisory lock key for budget reservations/settlements.
+BUDGET_LOCK_KEY = struct.unpack(">q", hashlib.blake2b(b"refund_agent:budget:global", digest_size=8).digest())[0]
+
+
+def _dec(value: float | Decimal) -> Decimal:
+    return value if isinstance(value, Decimal) else Decimal(str(value))
 
 
 def spent_before(engine: Engine) -> dict[str, float]:
@@ -63,7 +72,7 @@ def recorder(engine: Engine, wall_clock: Callable[[], datetime] | None = None) -
                         "INSERT INTO model_spend (id, at, role, usd, uncertain) "
                         "VALUES (:id, :at, :role, :usd, :uncertain)"
                     ),
-                    {"id": uuid.uuid4().hex, "at": now(), "role": role, "usd": usd, "uncertain": uncertain},
+                    {"id": uuid.uuid4().hex, "at": now(), "role": role, "usd": _dec(usd), "uncertain": uncertain},
                 )
         except Exception:
             log.exception("an attempt's cost ($%.6f) could not be written to model_spend", usd)
@@ -71,27 +80,193 @@ def recorder(engine: Engine, wall_clock: Callable[[], datetime] | None = None) -
     return record
 
 
-def session_budget(engine: Engine, limit_usd: float) -> Budget:
-    """The server's one budget: the limit given at start, with what this database already recorded counted first."""
+class DatabaseBudget(Budget):
+    """PostgreSQL-backed Budget that enforces one atomic USD cap across threads, restarts, and multiple replicas."""
+
+    def __init__(
+        self,
+        engine: Engine,
+        limit_usd: float,
+        *,
+        wall_clock: Callable[[], datetime] | None = None,
+        reservation_ttl_s: float = DEFAULT_RESERVATION_TTL_S,
+    ) -> None:
+        self._engine = engine
+        self._wall_clock = wall_clock or (lambda: datetime.now(UTC))
+        self._reservation_ttl = timedelta(seconds=reservation_ttl_s)
+        self.limit_usd = float(limit_usd)
+        self.requests = 0
+        self.overrun: str | None = None
+        self.last_stop: str | None = None
+        self.record = None
+        self._lock = threading.Lock()
+        self._local = threading.local()
+
+    def _pending_stack(self) -> list[tuple[str, float]]:
+        stack = getattr(self._local, "pending", None)
+        if stack is None:
+            stack = []
+            self._local.pending = stack
+        return stack
+
+    def _totals(self, conn, now: datetime) -> tuple[Decimal, Decimal, Decimal]:
+        row = (
+            conn.execute(
+                text(
+                    "SELECT "
+                    "coalesce((SELECT sum(usd) FROM model_spend), 0) AS spent_usd, "
+                    "coalesce((SELECT sum(usd) FROM model_spend WHERE uncertain), 0) AS uncertain_usd, "
+                    "coalesce(("
+                    "    SELECT sum(worst_case_usd) FROM model_spend_reservations "
+                    "    WHERE settled_at IS NULL AND expires_at > :now"
+                    "), 0) AS held_usd"
+                ),
+                {"now": now},
+            )
+            .mappings()
+            .one()
+        )
+        return _dec(row["spent_usd"]), _dec(row["uncertain_usd"]), _dec(row["held_usd"])
+
+    @property
+    def spent_usd(self) -> float:
+        with self._engine.connect() as conn:
+            spent, _, _ = self._totals(conn, self._wall_clock())
+        return float(spent)
+
+    @property
+    def uncertain_usd(self) -> float:
+        with self._engine.connect() as conn:
+            _, uncertain, _ = self._totals(conn, self._wall_clock())
+        return float(uncertain)
+
+    @property
+    def held_usd(self) -> float:
+        with self._engine.connect() as conn:
+            _, _, held = self._totals(conn, self._wall_clock())
+        return float(held)
+
+    @property
+    def by_role(self) -> dict[str, float]:
+        totals = spent_before(self._engine)
+        totals.pop("uncertain", None)
+        return totals
+
+    @property
+    def left_usd(self) -> float:
+        with self._engine.connect() as conn:
+            spent, _, held = self._totals(conn, self._wall_clock())
+        return max(0.0, float(_dec(self.limit_usd) - spent - held))
+
+    def reserve(self, worst_case_usd: float) -> str:
+        """Atomically hold this attempt's worst case in PostgreSQL until settle() or TTL expiry."""
+        with self._lock:
+            if self.overrun:
+                self.last_stop = f"no request is sent after one that cost more than its worst case: {self.overrun}"
+                raise BudgetExceeded(self.last_stop)
+            limit = _dec(self.limit_usd)
+        worst = _dec(worst_case_usd)
+        res_id = uuid.uuid4().hex
+        with self._engine.begin() as conn:
+            conn.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": BUDGET_LOCK_KEY})
+            now = self._wall_clock()
+            spent, _, held = self._totals(conn, now)
+            if spent + held + worst > limit:
+                held_msg = f" and ${float(held):.4f} held by requests in flight" if held else ""
+                stop = (
+                    f"spent ${float(spent):.4f}{held_msg}; the next request could cost up to "
+                    f"${worst_case_usd:.4f}, over the limit of ${float(limit):.2f}"
+                )
+                with self._lock:
+                    self.last_stop = stop
+                raise BudgetExceeded(stop)
+            conn.execute(
+                text(
+                    "INSERT INTO model_spend_reservations (id, created_at, expires_at, worst_case_usd) "
+                    "VALUES (:id, :created_at, :expires_at, :worst_case_usd)"
+                ),
+                {
+                    "id": res_id,
+                    "created_at": now,
+                    "expires_at": now + self._reservation_ttl,
+                    "worst_case_usd": worst,
+                },
+            )
+        with self._lock:
+            self.last_stop = None
+        self._pending_stack().append((res_id, worst_case_usd))
+        return res_id
+
+    def settle(
+        self,
+        role: str,
+        usd: float,
+        *,
+        uncertain: bool = False,
+        reserved: float | None = None,
+        reservation_id: str | None = None,
+    ) -> None:
+        """Atomically mark the in-flight reservation settled and append the billed attempt to model_spend."""
+        res_id = reservation_id
+        if res_id is None and reserved is not None:
+            stack = self._pending_stack()
+            for idx in range(len(stack) - 1, -1, -1):
+                if stack[idx][1] == reserved:
+                    res_id, _ = stack.pop(idx)
+                    break
+            else:
+                if stack:
+                    res_id, _ = stack.pop()
+        if reserved is not None and usd > reserved:
+            with self._lock:
+                self.overrun = f"an attempt cost ${usd:.6f}, more than the ${reserved:.6f} reserved for it"
+        try:
+            with self._engine.begin() as conn:
+                conn.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": BUDGET_LOCK_KEY})
+                now = self._wall_clock()
+                if res_id is not None:
+                    conn.execute(
+                        text(
+                            "UPDATE model_spend_reservations SET settled_at = :now "
+                            "WHERE id = :id AND settled_at IS NULL"
+                        ),
+                        {"now": now, "id": res_id},
+                    )
+                conn.execute(
+                    text(
+                        "INSERT INTO model_spend (id, at, role, usd, uncertain) "
+                        "VALUES (:id, :at, :role, :usd, :uncertain)"
+                    ),
+                    {"id": uuid.uuid4().hex, "at": now, "role": role, "usd": _dec(usd), "uncertain": uncertain},
+                )
+        except Exception:
+            log.exception("an attempt's cost ($%.6f) could not be settled in PostgreSQL", usd)
+        with self._lock:
+            self.requests += 1
+
+
+def session_budget(
+    engine: Engine,
+    limit_usd: float,
+    *,
+    wall_clock: Callable[[], datetime] | None = None,
+    reservation_ttl_s: float = DEFAULT_RESERVATION_TTL_S,
+) -> DatabaseBudget:
+    """The server's shared PostgreSQL-backed budget across threads, restarts, and replicas."""
     if not 0 < limit_usd <= MOST_USD:
         raise ValueError(f"the budget must be above 0 and at most ${MOST_USD:.2f}")
-    before = spent_before(engine)
-    uncertain = before.pop("uncertain")
-    return Budget(
-        limit_usd,
-        spent_usd=sum(before.values()),
-        uncertain_usd=uncertain,
-        by_role=before,
-        record=recorder(engine),
-    )
+    return DatabaseBudget(engine, limit_usd, wall_clock=wall_clock, reservation_ttl_s=reservation_ttl_s)
 
 
 def retry_stuck_notices(engine: Engine) -> int:
-    """Give the staff decisions whose delivery to the agent failed MAX_ATTEMPTS times new attempts. Called when the
-    owner starts the server again on the same database: a provider that failed for a minute must not leave an
-    approved refund unpaid for good. Returns how many."""
+    """Give the staff decisions whose delivery to the agent failed MAX_ATTEMPTS times new attempts, and clear any
+    stale worker lease left behind by an abrupt crash. Called when the owner starts the server again on the same
+    database (--keep). Returns how many were reset."""
     with engine.begin() as conn:
         return conn.execute(
-            text("UPDATE agent_notices SET attempts = 0 WHERE delivered_at IS NULL AND attempts >= :most"),
+            text(
+                "UPDATE agent_notices SET attempts = 0, claimed_until = NULL, claimed_by = NULL "
+                "WHERE delivered_at IS NULL AND (attempts >= :most OR claimed_until IS NOT NULL)"
+            ),
             {"most": MAX_ATTEMPTS},
         ).rowcount

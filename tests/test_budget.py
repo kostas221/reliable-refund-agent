@@ -5,7 +5,15 @@ import threading
 
 import pytest
 
-from refund_agent.agent.costs import Budget, BudgetExceeded
+from refund_agent.agent.costs import (
+    PRICES,
+    PRICES_ENV_VAR,
+    Budget,
+    BudgetExceeded,
+    UnknownModelPriceError,
+    cost_usd,
+    load_prices,
+)
 
 
 def test_two_attempts_in_flight_cannot_pass_the_limit_together():
@@ -75,3 +83,36 @@ def test_an_overrun_stops_everything_after_it():
     with pytest.raises(BudgetExceeded, match="more than its worst case"):
         budget.reserve(0.01)
     assert budget.held_usd == 0
+
+
+def test_external_model_prices_table_loads_existing_and_2027_models():
+    assert {"gpt-6-luna", "gpt-6.1-terra", "gpt-6.1-sol", "claude-sonnet-5-5"} <= set(PRICES)
+    # gpt-6.1-terra: $1.00 input, $0.05 cached, $1.25 cache write, $5.00 output per 1M tokens.
+    expected = (500 * 1.00 + 200 * 0.05 + 300 * 1.25 + 100 * 5.00) / 1_000_000
+    assert cost_usd("gpt-6.1-terra", 1000, 200, 100, cache_write_tokens=300) == pytest.approx(expected)
+
+
+def test_unknown_model_price_raises_actionable_key_error():
+    with pytest.raises(UnknownModelPriceError, match="model_prices.toml") as caught:
+        cost_usd("gpt-99-unknown", 100, 0, 10)
+    assert isinstance(caught.value, KeyError)
+
+
+def test_model_prices_can_be_overridden_via_env_file_without_editing_code(tmp_path, monkeypatch):
+    custom = tmp_path / "custom_prices.toml"
+    custom.write_text(
+        '[models."gpt-6.2-custom"]\ninput = 3.0\ncached_input = 0.15\ncache_write = 3.75\noutput = 15.0\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv(PRICES_ENV_VAR, str(custom))
+    assert load_prices() == {"gpt-6.2-custom": (3.0, 0.15, 3.75, 15.0)}
+
+
+def test_negative_model_price_in_toml_is_refused(tmp_path):
+    bad = tmp_path / "bad_prices.toml"
+    bad.write_text(
+        '[models."bad-model"]\ninput = -1.0\ncached_input = 0.0\ncache_write = 0.0\noutput = 1.0\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="invalid negative or non-finite rate"):
+        load_prices(bad)

@@ -20,21 +20,51 @@ attempt whose reported cost still exceeds what was reserved for it is recorded, 
 
 from __future__ import annotations
 
+import math
+import os
 import threading
+import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
-# USD per 1M tokens: (input, cached input, cache writes, output), standard tier, as the user read them on the
-# models' pages on 2026-10-19. They corrected what was recorded on 2026-10-07: Sol's cached input is $0.10, not $0.20,
-# and cache writes, 1.25 times the input price, were not counted before. The paid commands make the person running
-# them confirm the date they checked the prices (plan section 12).
-PRICES: dict[str, tuple[float, float, float, float]] = {
-    "gpt-6-luna": (0.10, 0.01, 0.125, 0.50),
-    "gpt-6.1-sol": (2.00, 0.10, 2.50, 10.00),
-    # Anthropic's first-party rates for Claude Sonnet 5.5 (cache writes of five minutes, 1.25 times the input price),
-    # as the skill's model table gave them on 2026-11-02; the owner confirms them with --prices-checked.
-    "claude-sonnet-5-5": (2.00, 0.20, 2.50, 10.00),
-}
+DEFAULT_PRICES_PATH = Path(__file__).resolve().parents[2] / "config" / "model_prices.toml"
+PRICES_ENV_VAR = "REFUND_MODEL_PRICES_FILE"
+
+
+class UnknownModelPriceError(KeyError):
+    """Raised when a model is not present in the configured pricing table."""
+
+    def __str__(self) -> str:
+        return str(self.args[0]) if self.args else super().__str__()
+
+
+def load_prices(path: Path | str | None = None) -> dict[str, tuple[float, float, float, float]]:
+    """Load standard-tier USD per 1M token rates `(input, cached, cache_write, output)` from TOML.
+
+    Uses `path` when provided, else `REFUND_MODEL_PRICES_FILE` if set, else `config/model_prices.toml`.
+    """
+    env_override = os.environ.get(PRICES_ENV_VAR, "").strip()
+    source = Path(path) if path is not None else (Path(env_override) if env_override else DEFAULT_PRICES_PATH)
+    raw = tomllib.loads(source.read_text(encoding="utf-8"))
+    models = raw.get("models")
+    if not isinstance(models, dict) or not models:
+        raise ValueError(f"no [models.<name>] entries found in {source}")
+    parsed: dict[str, tuple[float, float, float, float]] = {}
+    for model, rates in models.items():
+        if not isinstance(rates, dict):
+            raise ValueError(f"invalid pricing table entry for {model!r} in {source}")
+        values = tuple(float(rates[field_name]) for field_name in ("input", "cached_input", "cache_write", "output"))
+        if any(not math.isfinite(v) or v < 0 for v in values):
+            raise ValueError(f"model {model!r} has invalid negative or non-finite rate in {source}")
+        parsed[str(model)] = values
+    return parsed
+
+
+# USD per 1M tokens: (input, cached input, cache writes, output), standard tier, loaded from config/model_prices.toml
+# (or REFUND_MODEL_PRICES_FILE). The paid commands still make the person running them confirm the date they checked
+# the prices (plan section 12).
+PRICES: dict[str, tuple[float, float, float, float]] = load_prices()
 
 
 class BudgetExceeded(Exception):
@@ -52,7 +82,12 @@ def cost_usd(
 ) -> float:
     """input_tokens include the cached and the cache-written ones, each billed at its own price; output_tokens
     include reasoning tokens, which are billed as output."""
-    price_input, price_cached, price_write, price_output = PRICES[model]
+    rates = PRICES.get(model)
+    if rates is None:
+        raise UnknownModelPriceError(
+            f"no pricing configured for model {model!r}; add it to {DEFAULT_PRICES_PATH.name} or set {PRICES_ENV_VAR}"
+        )
+    price_input, price_cached, price_write, price_output = rates
     fresh = input_tokens - cached_tokens - cache_write_tokens
     paid = fresh * price_input + cached_tokens * price_cached + cache_write_tokens * price_write
     return (paid + output_tokens * price_output) / 1_000_000
