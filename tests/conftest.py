@@ -9,6 +9,7 @@ REQUIRE_DB=1, as in CI, a missing database is a failure instead.
 
 import os
 import uuid
+from pathlib import Path
 
 import pytest
 from sqlalchemy.exc import OperationalError
@@ -49,3 +50,21 @@ def db(template_db):
     for created in engines:
         created.dispose()
     database.drop_database(name)
+
+
+@pytest.fixture
+def require_run_archive():
+    """Skip tests that read historical `runs/` traces on a fresh clone unless REQUIRE_RUNS=1 (as in CI)."""
+
+    def check(*paths: Path) -> None:
+        missing = [path for path in paths if not path.exists()]
+        if not missing:
+            return
+        if os.environ.get("REQUIRE_RUNS") == "1":
+            pytest.fail(f"Historical trace archive missing (REQUIRE_RUNS=1): {missing[0]}")
+        pytest.skip(
+            f"Historical trace archive not extracted ({missing[0].name}); see runs/README.md "
+            "(REQUIRE_RUNS=1 turns this skip into a failure)"
+        )
+
+    return check

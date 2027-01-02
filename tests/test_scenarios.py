@@ -185,7 +185,10 @@ def test_a_development_copy_is_its_source_but_for_id_split_and_origin():
         assert set(copy.expected.obligations) == set(copy.expected.cites), copy.id
 
 
-def test_only_held_out_scenarios_a_final_evaluation_ran_are_copied():
+def test_only_held_out_scenarios_a_final_evaluation_ran_are_copied(require_run_archive):
+    require_run_archive(
+        FINAL_RUN, FINAL_RUN_V1_1, FINAL_RUN_V1_2, STRESS_RUN_V1_2, COMPARISON_RUN_V1_3, COMPARISON_RUN_V1_4
+    )
     ran = json.loads(FINAL_RUN.read_text(encoding="utf-8"))["identity"]["scenarios"]
     ran += json.loads(FINAL_RUN_V1_1.read_text(encoding="utf-8"))["identity"]["scenarios"]
     for run in (FINAL_RUN_V1_2, STRESS_RUN_V1_2, COMPARISON_RUN_V1_3, COMPARISON_RUN_V1_4):

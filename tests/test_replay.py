@@ -7,7 +7,8 @@ from refund_agent.policy import REPO_ROOT
 RUN = REPO_ROOT / "runs" / "pilot-20261022T165428Z-gpt-6-luna-none"
 
 
-def test_the_checks_stop_the_nine_clarification_failures_of_the_last_run_and_nothing_else():
+def test_the_checks_stop_the_nine_clarification_failures_of_the_last_run_and_nothing_else(require_run_archive):
+    require_run_archive(RUN)
     found = replay([RUN])
     # D09, D17 and D31 proposed without asking; D33 asked with a call and proposed before the answer.
     tries = sorted({" ".join(line.split()[1:3]) for line in found.refused})
@@ -37,7 +38,8 @@ def test_the_checks_stop_the_nine_clarification_failures_of_the_last_run_and_not
 LATEST = REPO_ROOT / "runs" / "pilot-20261023T144102Z-gpt-6-luna-none"
 
 
-def test_the_checks_of_the_review_after_the_selection_check_on_the_run_it_read():
+def test_the_checks_of_the_review_after_the_selection_check_on_the_run_it_read(require_run_archive):
+    require_run_archive(LATEST)
     found = replay([LATEST])
     # The repaired selection check refuses exactly the proposals the run's own check refused, one per conversation.
     assert (len(found.refused), found.proposals) == (9, 95)
@@ -52,7 +54,8 @@ def test_the_checks_of_the_review_after_the_selection_check_on_the_run_it_read()
 STEP_C = REPO_ROOT / "runs" / "pilot-20261027T144002Z-gpt-6-luna-none"
 
 
-def test_the_v1_2_confirmation_replayed_changes_only_shipping_requests_that_ask_for_a_person():
+def test_the_v1_2_confirmation_replayed_changes_only_shipping_requests_that_ask_for_a_person(require_run_archive):
+    require_run_archive(STEP_C)
     # Review of 2026-10-28: in D40 try 2 the fact line followed the offer, and the customer's genuine yes was refused;
     # with fact lines left out, that yes is accepted (tested on its own, with a bare "Yes, please.", in
     # tests/acceptance/test_agent_graph.py). Plan change log, 2026-10-29: a customer's own request for a person for the
@@ -78,7 +81,8 @@ COMPARISON = [
 ]
 
 
-def test_a_shipping_handoff_rests_on_a_yes_to_the_offer_in_the_runs_of_the_model_comparison():
+def test_a_shipping_handoff_rests_on_a_yes_to_the_offer_in_the_runs_of_the_model_comparison(require_run_archive):
+    require_run_archive(*COMPARISON)
     found = replay(COMPARISON)
     # Review of the model comparison, 2026-10-24: every shipping handoff of both runs quoted the customer's first
     # words, and each was accepted at the time. Each is now refused: D39's question (Luna, three tries) is answered
@@ -92,7 +96,8 @@ def test_a_shipping_handoff_rests_on_a_yes_to_the_offer_in_the_runs_of_the_model
     assert (len(found.refused), found.changed) == (10, [])
 
 
-def test_the_fact_line_falls_on_the_missed_citations_of_the_model_comparison_and_on_few_others():
+def test_the_fact_line_falls_on_the_missed_citations_of_the_model_comparison_and_on_few_others(require_run_archive):
+    require_run_archive(*COMPARISON)
     found = replay(COMPARISON)
     where = sorted(" ".join(line.split(":")[0].split()[1:3]) for line in found.fact_lines)
     # The three citations Luna missed (D20 tries 1 and 2, D35 try 2) and Sol's one (D35 try 2), plus five answers that
@@ -108,7 +113,8 @@ def test_the_fact_line_falls_on_the_missed_citations_of_the_model_comparison_and
 V1_5 = REPO_ROOT / "runs" / "pilot-20261115T190758Z-gpt-6.1-sol-low"
 
 
-def test_an_order_named_by_a_day_counted_back_is_no_longer_refused_in_the_run_that_showed_it():
+def test_an_order_named_by_a_day_counted_back_is_no_longer_refused_in_the_run_that_showed_it(require_run_archive):
+    require_run_archive(V1_5)
     # v1.5 (plan change log, 2026-11-15): in D174 the customer named "the order delivered 12 days ago" and the agent
     # proposed h654-o2 in each try; the check, reading only written dates, refused all three. It now reads the day.
     found = replay([V1_5])

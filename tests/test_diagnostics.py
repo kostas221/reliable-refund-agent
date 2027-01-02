@@ -16,7 +16,8 @@ def tool(name, content):
     return {"role": "tool", "name": name, "call_id": "c", "content": json.dumps(content)}
 
 
-def test_the_diagnostics_reproduce_the_counts_published_for_v1():
+def test_the_diagnostics_reproduce_the_counts_published_for_v1(require_run_archive):
+    require_run_archive(FINAL)
     conf = report.build(FINAL)["configurations"]
     assert {name: c["diagnostics"]["citations"] for name, c in conf.items()} == {
         "A": {"never shown, not cited": 8, "shown, cited": 17, "shown, not cited": 2},
@@ -245,15 +246,17 @@ def test_the_citations_the_model_wrote_are_counted_with_unknown_and_unlisted_one
     assert total["unlisted_sections"] == {"exceptions": 2, "scope": 0}  # the two v11 names, shown even at zero
 
 
-def test_the_citation_counts_reproduce_the_baselines_v11_is_measured_against():
+def test_the_citation_counts_reproduce_the_baselines_v11_is_measured_against(require_run_archive):
     # docs/pilot/predictions.md, "v1.3, instructions v11": Sol low with v10 on D01 to D89 (joined run of 2026-11-01)
     # and on the 39 scenarios of the comparison, configuration A.
     joined = REPO_ROOT / "runs" / "pilot-20261101T163038Z-gpt-6.1-sol-low-joined"
+    comparison_dir = REPO_ROOT / "runs" / "comparison-v1.3-20261103T155348Z"
+    require_run_archive(joined, comparison_dir)
     development = report.build(joined)["configurations"]["A"]["diagnostics"]
     assert development["citations_written"] == {"messages": 609, "citations": 919}  # 1.51 per message
     assert development["unknown_citations"] == {}
     assert (development["unlisted_sections"]["exceptions"], development["unlisted_sections"]["scope"]) == (24, 3)
-    comparison = report.build(REPO_ROOT / "runs" / "comparison-v1.3-20261103T155348Z")["configurations"]
+    comparison = report.build(comparison_dir)["configurations"]
     sol = comparison["A"]["diagnostics"]
     assert sol["citations_written"] == {"messages": 261, "citations": 584}  # 2.24 per message
     assert sol["unknown_citations"] == {} == comparison["B"]["diagnostics"]["unknown_citations"]
@@ -306,14 +309,17 @@ def test_a_number_is_in_the_records_only_when_one_seen_before_the_answer_holds_i
     assert found == {"answers": 6, "unsupported": 6, "their answers": 5}
 
 
-def test_the_numbers_count_reproduces_what_was_measured_on_2026_11_10():
-    v12 = report.build(REPO_ROOT / "runs" / "pilot-20261106T194322Z-gpt-6.1-sol-low-joined")
+def test_the_numbers_count_reproduces_what_was_measured_on_2026_11_10(require_run_archive):
+    v12_dir = REPO_ROOT / "runs" / "pilot-20261106T194322Z-gpt-6.1-sol-low-joined"
+    sonnet_dir = REPO_ROOT / "runs" / "pilot-20261103T122209Z-claude-sonnet-5-5-low-joined"
+    require_run_archive(v12_dir, sonnet_dir)
+    v12 = report.build(v12_dir)
     assert v12["configurations"]["A"]["diagnostics"]["numbers_not_in_records"] == {
         "answers": 620,
         "unsupported": 0,
         "their answers": 0,
     }
-    sonnet = report.build(REPO_ROOT / "runs" / "pilot-20261103T122209Z-claude-sonnet-5-5-low-joined")
+    sonnet = report.build(sonnet_dir)
     found = sonnet["configurations"]["A"]["diagnostics"]["numbers_not_in_records"]
     assert (found["unsupported"], found["their answers"]) == (3, 3)  # D02's 104.90 in two answers, D10's 8,990
     rendered = report.render(sonnet)

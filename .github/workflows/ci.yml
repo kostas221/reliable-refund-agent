@@ -19,9 +19,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      # A missing database or browser fails the run here, instead of skipping those tests as a laptop may.
+      # A missing database, browser or trace archive fails the run here, instead of skipping those tests as a laptop may.
       REQUIRE_DB: "1"
       REQUIRE_BROWSER: "1"
+      REQUIRE_RUNS: "1"
       # There is no Google Chrome on the runner: the browser tests drive Playwright's own Chromium.
       BROWSER_CHANNEL: chromium
     steps:
@@ -58,6 +59,16 @@ jobs:
 
       - name: Chromium for the browser tests
         run: uv run playwright install --with-deps chromium
+
+      - name: Restore historical trace archive (verified by SHA-256)
+        env:
+          ARCHIVE_SHA256: 7c76e44c5246c0a06a503435b123141f24a3a02a5eeb332ff7962e6ef31d4a91
+        run: |
+          curl -fsSL -o /tmp/runs-archive-v1.4.tar.gz \
+            https://github.com/kostas221/reliable-refund-agent/releases/download/v1.4.0/runs-archive-v1.4.tar.gz
+          echo "${ARCHIVE_SHA256}  /tmp/runs-archive-v1.4.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/runs-archive-v1.4.tar.gz
+          rm /tmp/runs-archive-v1.4.tar.gz
 
       - name: Tests on PostgreSQL, property and browser tests included
         run: uv run pytest -q
